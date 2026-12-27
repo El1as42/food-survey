@@ -1,0 +1,388 @@
+// Walks through the whole evening in a real browser at phone width.
+//
+//   npm run e2e                     Chromium against a fresh local server
+//   npm run e2e -- webkit           the same with Safari's engine
+//   ORGA_SECRET=... npm run e2e -- chromium https://...   against the live site
+//
+// It only touches the people it adds and removes them at the end. Screenshots
+// are saved in e2e/out.
+import assert from 'node:assert/strict';
+import { spawn, spawnSync, type ChildProcess } from 'node:child_process';
+import { mkdirSync, mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { chromium, webkit, type BrowserContext, type Page } from 'playwright';
+
+const engine = process.argv[2] === 'webkit' ? 'webkit' : 'chromium';
+const live = process.argv[3]?.replace(/\/$/, '');
+const secret = live ? process.env.ORGA_SECRET! : 'nur-fuer-den-browsertest-0123456789';
+assert(secret, 'ORGA_SECRET is missing');
+const out = `e2e/out/${live ? 'live' : engine}`;
+rmSync(out, { recursive: true, force: true });
+mkdirSync(out, { recursive: true });
+
+const NAMES = ['Testa', 'Testo', 'Testine'] as const;
+const [A, B, C] = NAMES;
+
+// ------------------------------------------------------------------ server
+
+let server: ChildProcess | undefined;
+const port = engine === 'webkit' ? 8794 : 8793;
+const base = live ?? `http://localhost:${port}`;
+const store = mkdtempSync(join(tmpdir(), 'mahlzeit-'));
+if (!live) {
+  const wrangler = 'node_modules/wrangler/bin/wrangler.js';
+  const made = spawnSync('node', [wrangler, 'd1', 'migrations', 'apply', 'DB', '--local', '--persist-to', store], { encoding: 'utf8' });
+  assert.equal(made.status, 0, made.stderr);
+  server = spawn('node', [wrangler, 'dev', '--port', String(port), '--inspector-port', String(port + 100), '--persist-to', store, '--var', `ORGA_SECRET:${secret}`], { stdio: 'ignore' });
+  for (let i = 0; ; i++) {
+    if (await fetch(base, { signal: AbortSignal.timeout(1000) }).then((r) => r.ok, () => false)) break;
+    assert(i < 80, 'The local server did not start');
+    await new Promise((r) => setTimeout(r, 250));
+  }
+}
+
+// ------------------------------------------------------------------ helpers
+
+const browser = await { chromium, webkit }[engine].launch();
+const problems: string[] = [];
+const phone = async (): Promise<BrowserContext> => {
+  const c = await browser.newContext({
+    viewport: { width: 375, height: 667 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true, locale: 'de-DE', reducedMotion: 'reduce',
+    ...(engine === 'chromium' ? { permissions: ['clipboard-read', 'clipboard-write'] } : {}),
+  });
+  c.setDefaultTimeout(6000);
+  c.on('request', (r) => { if (!r.url().startsWith(base) && !r.url().startsWith('data:')) problems.push(`Request to another server: ${r.url()}`); });
+  return c;
+};
+const open = async (c: BrowserContext, path: string): Promise<Page> => {
+  const p = await c.newPage();
+  p.on('pageerror', (e) => problems.push(`Script error: ${e.message}`));
+  // Playwright adds a style of its own while it takes a screenshot, which the page rightly refuses.
+  p.on('console', (m) => { if (!shooting && /Content.Security|Refused/i.test(m.text())) problems.push(m.text()); });
+  p.on('dialog', (d) => { problems.push(`Unexpected dialog: ${d.message()}`); void d.dismiss(); });
+  await p.goto(base + path);
+  return p;
+};
+
+/** No semicolons and no dashes in anything people see or hear. */
+const FORBIDDEN = /[;\u002d\u00ad\u2010-\u2015\u2212]/;
+function clean(text: string, where: string): void {
+  for (const line of text.split('\n')) if (FORBIDDEN.test(line)) problems.push(`Dash or semicolon (${where}): ${line}`);
+}
+let step = 0, shooting = false;
+async function look(p: Page, name: string, full = false): Promise<void> {
+  await p.waitForTimeout(120);
+  shooting = true;
+  await p.screenshot({ path: `${out}/${String(++step).padStart(2, '0')}-${name}.png`, fullPage: full });
+  await p.waitForTimeout(30);
+  shooting = false;
+  const text = await p.evaluate(() => [
+    document.title, document.body.innerText,
+    ...[...document.querySelectorAll('[aria-label],[placeholder],[alt],[title]')].flatMap((e) => ['aria-label', 'placeholder', 'alt', 'title'].map((a) => e.getAttribute(a) ?? '')),
+  ].join('\n'));
+  clean(text, name);
+  const wide = await p.evaluate(() => document.documentElement.scrollWidth - innerWidth);
+  if (wide > 0) problems.push(`${name} is ${wide}px too wide`);
+}
+const sees = async (p: Page, text: string): Promise<void> => { await p.getByText(text, { exact: false }).filter({ visible: true }).first().waitFor(); };
+const opt = (p: Page, text: string): Promise<void> => p.locator('.sheet .opt').filter({ hasText: new RegExp(`^${text}`) }).first().click();
+const dish = async (p: Page, nr: number): Promise<void> => { await p.locator(`.dish[data-nr="${nr}"] .open`).click(); await p.locator('.sheet[open] h2').waitFor(); };
+const take = (p: Page): Promise<void> => p.locator('.sheet .foot .main').click();
+const closed = (p: Page): Promise<void> => p.locator('.sheet[open]').waitFor({ state: 'hidden' });
+const button = (p: Page, name: string) => p.getByRole('button', { name, exact: true });
+const begin = Date.now();
+const say = (text: string): void => console.log(`  ok  ${text} (${((Date.now() - begin) / 1000).toFixed(1)} s)`);
+
+let orga: Page | undefined;
+const codes = new Map<string, string>();
+
+async function removeAll(p: Page): Promise<void> {
+  await p.locator('.views button').first().click();
+  for (const name of NAMES) {
+    const row = p.locator('.people > li').filter({ has: p.getByText(name, { exact: true }) });
+    if (!(await row.count())) continue;
+    await row.getByRole('button', { name: 'Mehr' }).click();
+    await button(p, 'Rausnehmen').click();
+    await p.locator('.sheet .main').click();
+    await closed(p);
+    await row.waitFor({ state: 'detached' });
+  }
+}
+
+// ------------------------------------------------------------------ the evening
+
+try {
+  console.log(`${engine}, ${live ? 'live' : 'local'}`);
+  const desk = await phone();
+  orga = await open(desk, '/orga');
+  await button(orga, 'Los').waitFor();
+  await look(orga, 'orga-login');
+  await orga.goto(`${base}/orga#${secret}`);
+  await orga.reload();
+  await orga.locator('.views').waitFor();
+  assert.equal(await orga.evaluate(() => location.hash), '', 'The secret has to leave the address bar');
+  say('organiser logs in with the link');
+  if (live) await removeAll(orga);
+
+  await button(orga, 'Leute dazuschreiben').click();
+  await orga.locator('textarea').fill(NAMES.join('\n'));
+  await look(orga, 'orga-names');
+  await orga.locator('.sheet .main').click();
+  await closed(orga);
+  for (const name of NAMES) {
+    const href: string = (await orga.locator('.people > li').filter({ has: orga.getByText(name, { exact: true }) }).locator('a').getAttribute('href'))!;
+    assert(href.startsWith('https://wa.me/?text=') && href.includes('%23') && !href.includes('#'), href);
+    const text = new URL(href).searchParams.get('text')!;
+    const code = /\/#([A-Z0-9]{6})\n/.exec(text)![1]!;
+    assert.equal(text, `Hi ${name}, hier kannst du dir dein Essen aussuchen:\n${base}/#${code}\nFalls der Link nicht geht, gib auf der Seite den Code ${code} ein.`);
+    clean(text.replace(base, ''), 'WhatsApp');
+    codes.set(name, code);
+  }
+  await look(orga, 'orga-people');
+  say('people added, WhatsApp message is right');
+
+  if (!live) {
+    await button(orga, 'Titel und Frist').click();
+    await orga.getByLabel('Titel').fill('Spieleabend');
+    await orga.getByLabel('Bis wann').fill('Bitte bis Freitag 18 Uhr');
+    await look(orga, 'orga-title');
+    await orga.locator('.sheet .main').click();
+    await closed(orga);
+  }
+
+  // ---- first guest
+  const pocket = await phone();
+  let p = await open(pocket, '/');
+  await button(p, 'Los').waitFor();
+  await look(p, 'login');
+  await p.locator('#code').fill('AAAAAA');
+  await button(p, 'Los').click();
+  await sees(p, 'Den Code kenne ich nicht. Schau nochmal in WhatsApp nach.');
+  await look(p, 'wrong-code');
+  const spoken = codes.get(A)!.toLowerCase();
+  await p.locator('#code').fill(` ${spoken.slice(0, 3)} ${spoken.slice(3)} `);
+  await button(p, 'Los').click();
+  await sees(p, `Hallo ${A}, was willst du essen?`);
+  await p.close();
+  p = await open(pocket, `/#${codes.get(A)}`);
+  await p.locator('.dish').first().waitFor();
+  assert.equal(p.url(), `${base}/`);
+  await p.reload();
+  await sees(p, `Hallo ${A}`);
+  await look(p, 'menu');
+  say('wrong code, typed code, link and reload');
+
+  // The limits are quiet: nothing on the page may give them away.
+  const quiet = await p.evaluate(() => document.body.innerText);
+  assert(!/höchstens|maximal|von 2|zwei Sachen|20 €|20,00/.test(quiet), 'The page mentions a limit');
+
+  await p.locator('.tabs button', { hasText: 'Salate' }).click();
+  await p.waitForTimeout(500);
+  assert(Math.abs((await p.locator('#salate').boundingBox())!.y - 57) < 3, 'Salate should be at the top');
+  assert.equal(await p.locator('.tabs .on').innerText(), 'Salate');
+  await p.locator('.dish[data-nr="85"]').scrollIntoViewIfNeeded();
+  await p.waitForTimeout(400);
+  assert.equal(await p.locator('.tabs .on').innerText(), 'Pizza');
+  await button(p, 'Suchen').click();
+  const found = async (q: string): Promise<number[]> => {
+    await p.locator('#search').fill(q);
+    return p.locator('.dish:visible').evaluateAll((l) => l.map((e) => Number((e as HTMLElement).dataset.nr)));
+  };
+  assert.deepEqual(await found('132'), [132]);
+  assert((await found('doner')).includes(3));
+  assert((await found('Pilze')).includes(71));
+  assert((await found('zwiebeln thunfisch')).length > 0);
+  assert.deepEqual(await found('sushi'), []);
+  await look(p, 'nothing-found');
+  await found('halloumi');
+  await look(p, 'search');
+  await found('');
+  await p.locator('.toggle').click();
+  const veggie = await p.locator('.dish:visible').evaluateAll((l) => l.map((e) => Number((e as HTMLElement).dataset.nr)));
+  assert(veggie.includes(132) && !veggie.includes(11) && !veggie.includes(20) && !veggie.includes(28));
+  await look(p, 'vegetarian');
+  await p.locator('.toggle').click();
+  say('categories, search and vegetarian filter');
+
+  // ---- meat under a vegetarian name
+  await dish(p, 11);
+  await sees(p, 'Achtung, hier ist Fleisch drin.');
+  await take(p);
+  assert(await p.locator('.sheet[open]').isVisible());
+  await look(p, 'eleven');
+  await button(p, 'Lieber Nr. 132 ohne Fleisch').click();
+  await p.locator('.sheet h2', { hasText: 'vegetarisch' }).waitFor();
+  assert(!(await p.locator('.warn').count()));
+  await p.goBack();
+  await closed(p);
+  say('11 warns about the meat, back button closes the sheet');
+
+  // ---- half finished selection survives a reload
+  await dish(p, 3);
+  await take(p);
+  await sees(p, 'Welches Fleisch willst du?');
+  await look(p, 'missing-choice');
+  await opt(p, 'Kalb');
+  await opt(p, 'Knoblauch');
+  await opt(p, 'Kräuter');
+  await opt(p, 'ohne Zwiebeln');
+  await p.locator('.note input').fill('<img src=x onerror=alert(1)>');
+  await p.reload();
+  await p.locator('.sheet[open]').waitFor();
+  assert.deepEqual(await p.locator('.sheet input:checked').evaluateAll((l) => l.map((e) => (e.parentElement as HTMLElement).innerText)), ['Kalb', 'Kräuter', 'Knoblauch', 'ohne Zwiebeln']);
+  assert.equal(await p.locator('.note input').inputValue(), '<img src=x onerror=alert(1)>');
+  await look(p, 'after-reload');
+  await take(p);
+  await closed(p);
+  await p.reload();
+  await p.locator('.bottom b', { hasText: '7,00 €' }).waitFor();
+  say('a reload loses nothing');
+
+  // ---- both limits
+  await dish(p, 81);
+  const pic = await p.locator('.pic').getAttribute('src');
+  await take(p);
+  await sees(p, 'Welche Größe willst du?');
+  await opt(p, 'groß');
+  await opt(p, 'Mais');
+  assert.notEqual(await p.locator('.pic').getAttribute('src'), pic, 'The picture has to follow the toppings');
+  await look(p, 'pizza-toppings');
+  await opt(p, 'Ei');
+  await opt(p, 'Ananas');
+  await opt(p, 'Salami');
+  await take(p);
+  await sees(p, 'Damit wärst du über 20 €. Nimm lieber was Kleineres.');
+  await look(p, 'too-expensive');
+  assert.equal(await p.locator('.sheet input:checked').count(), 5, 'The selection has to stay');
+  await opt(p, 'Salami');
+  await take(p);
+  await closed(p);
+  await p.locator('.bottom b', { hasText: '20,00 €' }).waitFor();
+  await p.locator('.dish[data-nr="170"] .add').click();
+  await sees(p, 'Mehr als zwei Sachen gehen leider nicht.');
+  await look(p, 'too-many');
+  await p.locator('.bottom b', { hasText: '20,00 €' }).waitFor();
+  say('21,00 € and a third item are refused, exactly 20,00 € is fine');
+
+  // ---- save, look, change
+  await p.locator('.bottom button').click();
+  await look(p, 'summary');
+  await button(p, 'Abschicken').click();
+  await sees(p, 'Ist notiert.');
+  await sees(p, 'Kalb, Kräuter + Knoblauch, ohne Zwiebeln, „<img src=x onerror=alert(1)>“');
+  await look(p, 'done');
+  await p.reload();
+  await sees(p, 'Ist notiert.');
+  await button(p, 'Ändern').click();
+  await p.locator('.bottom button').click();
+  await button(p, 'Rausnehmen').first().click();
+  await button(p, 'Ändern').first().click();
+  await opt(p, 'klein');
+  await take(p);
+  await look(p, 'changed-summary');
+  await button(p, 'Änderung abschicken').click();
+  await sees(p, 'Ist notiert.');
+  assert.equal(await p.locator('.item').count(), 1);
+  assert.equal(await p.locator('.sum b').innerText(), '10,00 €');
+  say('saved, changed, replaced');
+
+  // ---- Pizza Wunsch
+  await button(p, 'Ändern').click();
+  await dish(p, 106);
+  await opt(p, 'klein');
+  for (const t of ['Mais', 'Spinat', 'Ananas']) await opt(p, t);
+  await opt(p, 'Oliven');
+  await sees(p, 'Mehr als 3 gehen auf die Pizza nicht drauf.');
+  await look(p, 'pizza-wunsch');
+  await p.locator('.x').click();
+  await closed(p);
+
+  // ---- another code while the page is still open
+  await p.evaluate((code) => { location.hash = code; }, codes.get(B)!);
+  await sees(p, `Hallo ${B}`);
+  assert.equal(p.url(), `${base}/`);
+  assert(await p.locator('.bottom').isHidden(), 'The next person must not see the other order');
+  await button(p, 'Ich esse nicht mit').click();
+  await look(p, 'not-eating');
+  await p.locator('.sheet .main').click();
+  await sees(p, 'Alles klar, du isst nicht mit.');
+  await look(p, 'not-eating-done');
+  say('the new code wins, not eating is saved');
+
+  // ---- close
+  await orga.reload();
+  await orga.locator('.views').waitFor();
+  await orga.locator('.topline .link').click();
+  await sees(orga, C);
+  await look(orga, 'orga-close');
+  if (!live) {
+    await p.goto(`${base}/#${codes.get(A)}`);
+    await p.reload();
+    await button(p, 'Ändern').click();
+    await p.locator('.bottom button').click();
+    await button(orga, 'Trotzdem schließen').click();
+    await sees(orga, 'Bestellung ist zu');
+    await button(p, 'Änderung abschicken').click();
+    await sees(p, 'Die Bestellung ist raus.');
+    await sees(p, 'Das hier hast du genommen:');
+    assert.equal(await p.locator('button:visible').count(), 0);
+    await look(p, 'closed');
+    say('closed: missing people are named, guests can only read');
+  } else await orga.locator('.x').click();
+
+  // ---- merged order
+  await orga.locator('.views button').nth(1).click();
+  await look(orga, 'orga-order', true);
+  await sees(orga, 'Nr. 81');
+  if (engine === 'chromium') {
+    await button(orga, 'Text kopieren').click();
+    await sees(orga, 'Kopiert');
+    const text = await orga.evaluate(() => navigator.clipboard.readText());
+    clean(text, 'copied order');
+    assert(!NAMES.some((n) => text.includes(n)), 'No names in the order');
+    if (!live) assert.match(text, /^PIZZA\n1x Nr\. 81 .*, klein, extra Ananas \+ Ei \+ Mais\n\n1 Teil, zusammen 10,00 €$/);
+  }
+  await orga.emulateMedia({ media: 'print' });
+  await look(orga, 'orga-print', true);
+  await orga.emulateMedia({ media: 'screen' });
+  await orga.locator('.views button').nth(2).click();
+  await sees(orga, 'Wer bekommt was');
+  await look(orga, 'orga-who', true);
+  say('merged order, print page and Wer bekommt was');
+
+  // ---- new code
+  await orga.locator('.views button').first().click();
+  await orga.locator('.people > li').filter({ has: orga.getByText(A, { exact: true }) }).getByRole('button', { name: 'Mehr' }).click();
+  await look(orga, 'orga-more');
+  await button(orga, 'Neuer Code').click();
+  await look(orga, 'orga-new-code');
+  await orga.locator('.sheet .main').click();
+  await closed(orga);
+  await p.goto(`${base}/#${codes.get(A)}`);
+  await p.reload();
+  await sees(p, 'Den Code kenne ich nicht.');
+  say('a new code replaces the old link');
+} catch (e) {
+  problems.push(e instanceof Error ? e.message.split('\n').slice(0, 6).join('\n') : String(e));
+  shooting = true;
+  let i = 0;
+  for (const c of browser.contexts()) for (const p of c.pages()) await p.screenshot({ path: `${out}/failed-${++i}.png` }).catch(() => {});
+} finally {
+  if (orga) {
+    try {
+      await orga.reload();
+      await orga.locator('.views').waitFor();
+      await removeAll(orga);
+      say('test people removed');
+    } catch (e) { problems.push(`Could not remove ${NAMES.join(', ')}: ${(e as Error).message.split('\n')[0]}`); }
+  }
+  await browser.close();
+  server?.kill();
+  rmSync(store, { recursive: true, force: true });
+}
+
+if (problems.length) {
+  console.log(`\n${[...new Set(problems)].map((x) => `  !!  ${x}`).join('\n')}`);
+  process.exitCode = 1;
+} else console.log(`All fine, ${step} screenshots in ${out}`);

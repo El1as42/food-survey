@@ -8,7 +8,7 @@
   "scripts": {
     "build": "node scripts/build.ts",
     "types": "wrangler types",
-    "check": "tsc -p tsconfig.json",
+    "check": "tsc -p src/web && tsc -p src/worker && tsc -p scripts",
     "test": "vitest run",
     "dev": "npm run build && wrangler d1 migrations apply DB --local && wrangler dev",
     "e2e": "node e2e/run.ts",
@@ -17,12 +17,11 @@
   },
   "devDependencies": {
     "@cloudflare/vitest-plugin": "^1.13.2",
-    "@fontsource-variable/gabarito": "^6.0.0",
-    "@fontsource-variable/grandstander": "^6.0.1",
     "@fontsource-variable/rubik": "^6.0.0",
     "@types/node": "^26.6.12",
     "esbuild": "^0.28.2",
     "playwright": "^1.66.1",
+    "sharp": "^0.35.6",
     "typescript": "^7.1.2",
     "vitest": "^5.1.2",
     "wrangler": "^4.177.0"

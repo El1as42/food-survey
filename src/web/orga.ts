@@ -1,0 +1,242 @@
+import type { OrgaState, Person, Status } from '../shared/api.ts';
+import { details, headline, summary } from '../shared/merge.ts';
+import { euro } from '../shared/money.ts';
+import { inviteText, whatsappLink } from '../shared/texts.ts';
+import { h, icon, type Child } from './dom.ts';
+import { ask, cleanAddress, codeFromAddress, type Answer } from './net.ts';
+
+const app = document.getElementById('app')!;
+let state: OrgaState;
+let view: 'people' | 'order' | 'gets' = 'people';
+
+const names = (list: Person[]): string => list.map((p) => p.name).join(', ');
+const only = (status: Status): Person[] => state.people.filter((p) => p.status === status);
+
+// ------------------------------------------------------------------ dialog
+// All input happens in a dialog, so the page behind it can refresh any time.
+
+const box = h('dialog', { class: 'sheet asking' });
+document.body.append(box);
+const close = (): void => { box.close(); box.replaceChildren(); };
+box.addEventListener('click', (e) => { if (e.target === box) close(); });
+
+function dialog(title: string, content: Child[], button: string, action: () => Promise<Answer<OrgaState>>): void {
+  const error = h('p', { class: 'error', role: 'alert' });
+  const go = h('button', { class: 'main', type: 'submit' }, button);
+  box.setAttribute('aria-label', title);
+  box.replaceChildren(
+    h('button', { class: 'x', type: 'button', 'aria-label': 'Schließen', onclick: close }, icon('close')),
+    h('form', {
+      class: 'in',
+      onsubmit: async (e: Event) => {
+        e.preventDefault();
+        if (go.disabled) return;
+        go.disabled = true;
+        const r = await action();
+        go.disabled = false;
+        if (r.ok) { state = r.data; close(); render(); } else if (r.reason === 'login') { close(); showLogin(); } else error.textContent = r.error;
+      },
+    }, h('h2', {}, title), content, error, go));
+  box.showModal();
+}
+
+const field = (label: string, input: HTMLElement): HTMLElement => h('label', { class: 'field' }, label, input);
+
+function askNames(): void {
+  const input = h('textarea', { rows: 6, autocomplete: 'off' });
+  dialog('Wer kommt?', [field('Ein Name pro Zeile', input)], 'Dazuschreiben', () => ask('POST', 'orga/people', { names: input.value.split('\n') }));
+  input.focus();
+}
+
+function askTexts(): void {
+  const title = h('input', { value: state.title, maxlength: 60, autocomplete: 'off' });
+  const deadline = h('input', { value: state.deadline, maxlength: 120, autocomplete: 'off', placeholder: 'zum Beispiel: Bitte bis Freitag 18 Uhr' });
+  dialog('Was alle oben lesen', [field('Titel', title), field('Bis wann', deadline)], 'Speichern',
+    () => ask('PUT', 'orga/settings', { title: title.value, deadline: deadline.value }));
+}
+
+function askClose(): void {
+  const missing = only('missing'), broken = only('broken');
+  dialog('Bestellung schließen?', [
+    missing.length ? h('p', {}, missing.length === 1 ? 'Eine Person fehlt noch: ' : `${missing.length} Leute fehlen noch: `, h('b', {}, names(missing)))
+      : h('p', {}, state.people.length ? 'Alle haben geantwortet.' : 'Es steht noch niemand auf der Liste.'),
+    broken.length > 0 && h('p', {}, 'Nochmal bestellen müssen: ', h('b', {}, names(broken))),
+    h('p', {}, 'Danach kann niemand mehr was ändern.'),
+  ], missing.length || broken.length ? 'Trotzdem schließen' : 'Schließen', () => ask('PUT', 'orga/open', { open: false }));
+}
+
+const askOpen = (): void =>
+  dialog('Wieder öffnen?', [h('p', {}, 'Dann können alle wieder bestellen und ändern.')], 'Wieder öffnen', () => ask('PUT', 'orga/open', { open: true }));
+
+function askRename(p: Person): void {
+  const name = h('input', { value: p.name, maxlength: 40, autocomplete: 'off' });
+  dialog(`${p.name} umbenennen`, [field('Name', name)], 'Speichern', () => ask('PATCH', `orga/people/${p.id}`, { name: name.value }));
+}
+
+const askCode = (p: Person): void =>
+  dialog(`Neuer Code für ${p.name}?`, [h('p', {}, 'Der alte Link geht dann nicht mehr, du musst den neuen schicken. Die Bestellung bleibt.')], 'Neuer Code',
+    () => ask('POST', `orga/people/${p.id}/code`));
+
+const askRemove = (p: Person): void =>
+  dialog(`${p.name} rausnehmen?`, [h('p', {}, p.status === 'order' ? 'Die Bestellung ist dann auch weg.' : 'Der Link geht dann nicht mehr.')], 'Rausnehmen',
+    () => ask('DELETE', `orga/people/${p.id}`));
+
+// ------------------------------------------------------------------ copy
+
+async function copy(text: string): Promise<boolean> {
+  try {
+    await navigator.clipboard.writeText(text);
+    return true;
+  } catch {
+    const area = h('textarea', { value: text, readonly: true });
+    document.body.append(area);
+    area.select();
+    const done = document.execCommand('copy');
+    area.remove();
+    return done;
+  }
+}
+
+function copyButton(label: string, text: () => string, kind = 'small'): HTMLElement {
+  const button = h('button', {
+    class: kind, type: 'button',
+    onclick: async () => {
+      button.textContent = (await copy(text())) ? 'Kopiert' : 'Hat nicht geklappt';
+      setTimeout(() => { button.textContent = label; }, 1800);
+    },
+  }, label);
+  return button;
+}
+
+// ------------------------------------------------------------------ views
+
+const STATE: Record<Status, string> = { order: 'hat bestellt', none: 'isst nicht mit', missing: 'fehlt noch', broken: 'muss nochmal bestellen' };
+
+function peopleView(): Child {
+  return [
+    h('div', { class: 'row' },
+      h('button', { class: 'small fill', type: 'button', onclick: askNames }, 'Leute dazuschreiben'),
+      h('button', { class: 'small', type: 'button', onclick: askTexts }, 'Titel und Frist')),
+    h('ul', { class: 'people' }, state.people.map((p) => {
+      const text = inviteText(p.name, location.origin, p.code);
+      return h('li', { class: p.status },
+        h('p', { class: 'who' }, h('b', {}, p.name), h('span', { class: 'state' }, STATE[p.status])),
+        h('div', { class: 'row' },
+          h('a', { class: `small ${p.status === 'missing' ? 'fill' : ''}`, href: whatsappLink(text), target: '_blank', rel: 'noopener noreferrer' }, 'WhatsApp'),
+          copyButton('Kopieren', () => text),
+          h('button', { class: 'small', type: 'button', onclick: () => more(p) }, 'Mehr')));
+    })),
+  ];
+}
+
+function more(p: Person): void {
+  const go = (label: string, then: (p: Person) => void): HTMLElement =>
+    h('button', { class: 'small', type: 'button', onclick: () => { close(); then(p); } }, label);
+  box.setAttribute('aria-label', p.name);
+  box.replaceChildren(
+    h('button', { class: 'x', type: 'button', 'aria-label': 'Schließen', onclick: close }, icon('close')),
+    h('div', { class: 'in' },
+      h('h2', {}, p.name), h('p', { class: 'code' }, `Code ${p.code}`),
+      h('div', { class: 'row' }, go('Umbenennen', askRename), go('Neuer Code', askCode), go('Rausnehmen', askRemove))));
+  box.showModal();
+}
+
+/** What could still make the order wrong. */
+function warnings(): Child {
+  const missing = only('missing'), broken = only('broken');
+  return [
+    broken.length > 0 && h('p', { class: 'banner bad' }, `Passt nicht mehr zur Karte und ist hier nicht dabei: ${names(broken)}`),
+    state.open && h('p', { class: 'banner' }, 'Die Bestellung ist noch offen, hier kann sich noch was ändern.', missing.length > 0 && ` Es fehlen noch: ${names(missing)}`),
+  ];
+}
+
+const printButton = (): HTMLElement => h('button', { class: 'small', type: 'button', onclick: () => print() }, 'Drucken');
+
+function orderView(): Child {
+  const m = state.merged;
+  if (!m.count) return [warnings(), h('p', { class: 'nothing' }, 'Noch hat niemand was bestellt.')];
+  return [
+    warnings(),
+    h('div', { class: 'row' }, copyButton('Text kopieren', () => state.text, 'small fill'), printButton()),
+    h('div', { class: 'merged' },
+      h('h1', { class: 'printtitle' }, 'Bestellung'),
+      m.sections.map((s) => h('section', {}, h('h2', {}, s.title), s.lines.map((l) =>
+        h('div', { class: 'line' },
+          h('p', {}, h('span', { class: 'n' }, `${l.count}x`), h('span', {}, headline(l))),
+          details(l).map((v) => h('p', { class: 'part' }, h('span', { class: 'n' }, `${v.count}x`), h('span', {}, v.label))))))),
+      h('p', { class: 'all' }, summary(m))),
+  ];
+}
+
+function getsView(): Child {
+  const eating = only('order'), none = only('none'), missing = only('missing');
+  if (!eating.length) return [warnings(), h('p', { class: 'nothing' }, 'Noch hat niemand was bestellt.')];
+  return [
+    warnings(),
+    h('div', { class: 'row' }, printButton()),
+    h('div', { class: 'merged' },
+      h('h1', { class: 'printtitle' }, 'Wer bekommt was'),
+      h('ul', { class: 'gets people' }, eating.map((p) => h('li', {}, h('div', {}, h('b', {}, p.name), p.dishes.map((d) => h('p', {}, d))), h('span', { class: 'owes' }, euro(p.total))))),
+      h('p', { class: 'all' }, `Zusammen ${euro(state.merged.total)}`),
+      none.length > 0 && h('p', { class: 'also' }, `Nicht dabei: ${names(none)}`),
+      missing.length > 0 && !state.open && h('p', { class: 'also' }, `Nicht geantwortet: ${names(missing)}`)),
+  ];
+}
+
+function render(): void {
+  document.title = `Bestellung ${state.title}`;
+  const tab = (id: typeof view, label: string): HTMLElement =>
+    h('button', { type: 'button', class: view === id && 'on', 'aria-current': view === id && 'page', onclick: () => { view = id; render(); scrollTo(0, 0); } }, label);
+  const count = (status: Status, label: string): HTMLElement => h('li', {}, h('b', {}, only(status).length), label);
+  app.replaceChildren(
+    h('header', { class: 'top' }, h('div', { class: 'wrap' },
+      h('p', { class: 'evening' }, state.title),
+      h('div', { class: 'topline' },
+        h('h1', {}, state.open ? 'Bestellung ist offen' : 'Bestellung ist zu'),
+        h('button', { class: 'link', type: 'button', onclick: state.open ? askClose : askOpen }, state.open ? 'Schließen' : 'Wieder öffnen')),
+      h('ul', { class: 'counts' }, count('order', 'bestellt'), count('none', 'ohne Essen'), count('missing', only('missing').length === 1 ? 'fehlt noch' : 'fehlen noch')),
+      h('nav', { class: 'views' }, tab('people', 'Leute'), tab('order', 'Bestellung'), tab('gets', 'Wer bekommt was')))),
+    h('main', { class: 'wrap view' }, view === 'people' ? peopleView() : view === 'order' ? orderView() : getsView()));
+}
+
+// ------------------------------------------------------------------ login
+
+function showLogin(error = ''): void {
+  if (box.open) close();
+  const input = h('input', { id: 'code', type: 'password', class: 'secret', autocomplete: 'current-password' });
+  app.replaceChildren(h('main', { class: 'login' },
+    h('h1', {}, 'Bestellung'),
+    h('form', { onsubmit: (e: Event) => { e.preventDefault(); void login(input.value); } },
+      h('label', { for: 'code' }, 'Dein Schlüssel'), input,
+      h('p', { class: 'error', role: 'alert' }, error),
+      h('button', { class: 'main', type: 'submit' }, 'Los'))));
+}
+
+function enter(r: Answer<OrgaState>, wasLogin: boolean): void {
+  if (r.ok) { state = r.data; render(); return; }
+  if (r.reason === 'login' || r.reason === 'wait') return showLogin(wasLogin ? r.error : '');
+  app.replaceChildren(h('main', { class: 'login' }, h('p', { class: 'error', role: 'alert' }, r.error), h('button', { class: 'main', type: 'button', onclick: start }, 'Nochmal')));
+}
+
+async function login(code: string): Promise<void> {
+  const r = await ask<OrgaState>('POST', 'orga/login', { code });
+  if (r.ok || r.reason !== 'offline') cleanAddress();
+  enter(r, true);
+}
+
+async function start(): Promise<void> {
+  const code = codeFromAddress();
+  if (code) return login(code);
+  enter(await ask<OrgaState>('GET', 'orga/state'), false);
+}
+
+window.addEventListener('hashchange', () => { if (codeFromAddress()) void start(); });
+
+async function refresh(): Promise<void> {
+  if (document.visibilityState !== 'visible' || !state || !app.querySelector('.view')) return;
+  const r = await ask<OrgaState>('GET', 'orga/state');
+  if (r.ok && JSON.stringify(r.data) !== JSON.stringify(state)) { state = r.data; render(); }
+}
+document.addEventListener('visibilitychange', refresh);
+setInterval(refresh, 20_000);
+void start();
