@@ -82,7 +82,7 @@ let whenClosed: (() => void) | null = null;
 function openSheet(content: Child[], label: string, kind: string, closed: (() => void) | null = null): void {
   sheet.className = `sheet ${kind}`;
   sheet.setAttribute('aria-label', label);
-  sheet.replaceChildren(h('button', { class: 'x', type: 'button', 'aria-label': 'Schließen', onclick: closeSheet }, icon('close')), h('div', { class: 'in' }, content));
+  sheet.replaceChildren(h('button', { class: 'x', type: 'button', 'aria-label': 'Schließen', onclick: closeSheet }, icon('close')), h('div', { class: 'in', tabindex: -1, autofocus: true }, content));
   whenClosed = closed;
   if (!sheet.open) {
     sheet.showModal();
@@ -290,7 +290,7 @@ function showMenu(): void {
 
   const nothing = h('p', { class: 'nothing', hidden: true });
   const veggieNote = h('p', { class: 'hint', hidden: true },
-    'Bei „vegetarisch“ sagt das die Karte selbst. Bei „laut Zutaten ohne Fleisch“ steht nur kein Fleisch und kein Fisch dabei, das hat uns das Restaurant nicht versprochen.');
+    '„Vegetarisch“ sagt die Karte selbst. „Laut Zutaten ohne Fleisch“ heißt nur, dass kein Fleisch und kein Fisch dabeisteht. Versprochen hat das Restaurant das nicht.');
   const tabs = h('div', { class: 'tabs', role: 'group', 'aria-label': 'Kategorien' }, sections.map((s) => s.tab));
   const nav = h('nav', { class: 'bar', 'aria-label': 'Karte' },
     h('button', { class: 'find', type: 'button', 'aria-label': 'Suchen', onclick: () => { scrollTo(0, 0); search.focus(); } }, icon('search')), tabs);
@@ -511,8 +511,8 @@ function openPick(p: Pick): void {
     }
   }
 
-  function option(type: 'radio' | 'checkbox', group: GroupId | 'wishes', value: string, label: Child, checked: boolean, change: (on: boolean, box: HTMLInputElement) => void): HTMLElement {
-    const box = h('input', { type, name: group, checked, onchange: () => { change(box.checked, box); update(); } });
+  function option(type: 'radio' | 'checkbox', group: GroupId | 'wishes', value: string, label: Child, checked: boolean, change: (on: boolean, box: HTMLInputElement) => string | void): HTMLElement {
+    const box = h('input', { type, name: group, checked, onchange: () => { const refused = change(box.checked, box); update(); error.textContent = refused || ''; } });
     boxes.push({ group, value, box });
     return h('label', { class: 'opt' }, box, h('span', {}, label));
   }
@@ -548,8 +548,7 @@ function openPick(p: Pick): void {
         return field(id, g.label, g.values!.map((v) => option('checkbox', id, v, v, !!chosen?.includes(v), (on, box) => {
           if (on && g.max && (p.choices[id]?.length ?? 0) >= g.max) {
             box.checked = false;
-            asks.get(id)!.textContent = `Mehr als ${g.max} gehen auf die Pizza nicht drauf.`;
-            return;
+            return `Mehr als ${g.max} gehen nicht drauf.`;
           }
           tick(id, v, on);
           if (on) noClash(v);

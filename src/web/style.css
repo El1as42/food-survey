@@ -75,6 +75,7 @@ small { font-size: 14px; font-weight: 400; color: var(--quiet); }
 .search input {
   width: 100%; height: 48px; padding: 0 10px 0 44px; border: 0; border-radius: 12px; background: #fff; appearance: none; -webkit-appearance: none;
 }
+.search input::-webkit-search-cancel-button { filter: grayscale(1) brightness(.6); }
 .search input::placeholder, .note input::placeholder { color: #7b6354; opacity: 1; }
 .toggle { position: relative; flex: none; display: flex; cursor: pointer; }
 .toggle input, .opt input { position: absolute; opacity: 0; width: 100%; height: 100%; margin: 0; cursor: pointer; }
@@ -157,7 +158,7 @@ small { font-size: 14px; font-weight: 400; color: var(--quiet); }
 @keyframes up { from { transform: translateY(60px); opacity: 0; } }
 @media (prefers-reduced-motion: reduce) { .sheet[open] { animation: none; } }
 .sheet .x { position: absolute; z-index: 3; top: 10px; right: 10px; width: 44px; height: 44px; display: grid; place-items: center; border-radius: 50%; background: #fff; }
-.sheet .in { flex: 1; min-width: 0; overflow-y: auto; overscroll-behavior: contain; }
+.sheet .in { outline: none; flex: 1; min-width: 0; overflow-y: auto; overscroll-behavior: contain; }
 .sheet.order .in, .sheet.asking .in { padding: 20px var(--edge) calc(16px + env(safe-area-inset-bottom)); }
 .sheet.order h2, .sheet.asking h2 { padding-right: 48px; }
 .sheet.asking .main { margin-top: 18px; }
@@ -258,7 +259,7 @@ fieldset .error { padding-bottom: 8px; }
 .gets b { font-size: 21px; font-weight: 700; }
 .gets p { margin-top: 2px; font-size: 17px; }
 .gets .owes { flex: none; font-size: 24px; font-weight: 700; font-variant-numeric: tabular-nums; }
-.also { margin-top: 14px; }
+.merged .also { margin-top: 14px; font-size: 17px; font-weight: 400; }
 
 .sheet .field { display: block; margin-top: 14px; font-weight: 500; }
 .sheet .field input, .sheet .field textarea { display: block; width: 100%; margin-top: 6px; padding: 11px 12px; border: 1.5px solid #bfae9e; border-radius: 10px; font: inherit; font-weight: 400; background: #fff; }

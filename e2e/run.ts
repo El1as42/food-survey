@@ -293,7 +293,7 @@ try {
   await opt(p, 'klein');
   for (const t of ['Mais', 'Spinat', 'Ananas']) await opt(p, t);
   await opt(p, 'Oliven');
-  await sees(p, 'Mehr als 3 gehen auf die Pizza nicht drauf.');
+  assert.equal(await p.locator('.sheet .foot .error').innerText(), 'Mehr als 3 gehen nicht drauf.');
   await look(p, 'pizza-wunsch');
   await p.locator('.x').click();
   await closed(p);

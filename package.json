@@ -13,7 +13,9 @@
     "dev": "npm run build && wrangler d1 migrations apply DB --local && wrangler dev",
     "e2e": "node e2e/run.ts",
     "overview": "node scripts/overview.ts",
-    "deploy": "npm run build && wrangler d1 migrations apply DB --remote && wrangler deploy"
+    "deploy": "npm run build && wrangler d1 migrations apply DB --remote && wrangler deploy",
+    "secret": "node scripts/secret.ts",
+    "wipe": "wrangler d1 execute DB --remote --file scripts/wipe.sql"
   },
   "devDependencies": {
     "@cloudflare/vitest-plugin": "^1.13.2",
