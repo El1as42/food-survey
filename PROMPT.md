@@ -8,11 +8,13 @@ People open the site on their phone from a WhatsApp message, spend two minutes o
 
 `food-menu/*.jpg` are seven photos of the printed card. They are the source of truth.
 
-`food-menu/menu.json` holds all 150 dishes, transcribed and checked against the photos. Use it as the menu data and don't retype anything. If you do find a difference, the photo wins. Fix the file and tell me.
+`food-menu/menu.json` holds the 142 dishes we offer, transcribed and checked against the photos. Use it as the menu data and don't retype anything. If a name, ingredient or price differs from the photo, the photo wins. Fix the file and tell me.
+
+The photos show more than we offer. I left out all drinks, the pizza sizes Family and Party, and the two Wahlpizzas (107 and 108), which only exist in those sizes. Don't add them back.
 
 What you need to know about that file:
 
-- Prices are in cents. A dish has either `price` or `prices` by size. Not every dish comes in every size: 107 is only Family and Party, 108 only Party, salads 148 to 152 only groß.
+- Prices are in cents. A dish has either `price` or `prices` by size. The only sizes are klein and groß, and salads 148 to 152 only come in groß.
 - `name` is what the card prints, and it is often ambiguous. There are two Tonno pizzas, two Hamburgers, and Hawaii exists as döner, pizza, Auflauf and calzone. Pide, Lahmacun, baguettes and Pizzabrötchen mostly have no name at all. `order_name` is unique, so use that in the order, always together with the number.
 - `options` points into `option_groups`: meat, sauces, sides, extra toppings and so on. These are what the restaurant would otherwise ask back about, so a dish can't be saved until its required choices are made.
 - `vegetarian` is `marked` when the card itself calls the dish vegetarian. `by_ingredients` only means that no meat or fish is listed. Show both in a vegetarian filter, but word them differently, because the second one is not the restaurant's promise.
@@ -21,10 +23,12 @@ What you need to know about that file:
 
 ## Ordering
 
-- One order per person. It can contain several things, for example a pizza and a cola, each with a quantity.
-- 150 dishes is a lot on a phone. People need to jump between categories and search by name, ingredient or number.
+- One order per person, with at most two items. Two of the same dish count as two items. Extra toppings don't count as items.
+- An order can cost at most 20 €, extras included. Exactly 20 € is fine.
+- Both limits are quiet. Don't mention them anywhere in advance: no hint, no counter like "1 von 2", no greyed out buttons, nothing in the WhatsApp message. Only when somebody tries to go over a limit do they get a short, friendly line at that spot, and their selection stays as it was. The server enforces both limits too. Keep the two numbers in one place in the code so I can change them.
+- 142 dishes is a lot on a phone. People need to jump between categories and search by name, ingredient or number.
 - Offer the usual wishes as things to tap, such as "ohne Zwiebeln", "ohne Tomaten" or "extra scharf", where they make sense for the dish. Add a short free text field for everything else.
-- Pizzas can have extra toppings, priced by size. Wahlpizza (107 and 108) lets you pick two or four pizzas from the card. Pizza Wunsch (106) lets you pick toppings. The card doesn't say how many are included, so use the base price and mark that price and the total as approximate.
+- Pizzas can have extra toppings, priced by size. Pizza Wunsch (106) lets you pick one to three toppings, all included in its price. This maximum can be shown openly.
 - Show the running total. After saving, show the person exactly what they ordered and let them change it. Saving again replaces the earlier order.
 - Somebody can also say that they aren't eating, so I can tell them apart from people who haven't answered.
 - An accidental reload must not lose a half finished selection.
@@ -65,11 +69,11 @@ Example. These nine orders:
 | Person | Order |
 |---|---|
 | Anna | 72 groß |
-| Ben | 72 groß, 201 Cola |
+| Ben | 72 groß, 170 klein |
 | Carla | 72 groß with extra Champignons |
 | David | 72 klein |
 | Eva | 3 with Kalb, sauces Knoblauch and Kräuter |
-| Finn | 3 with Kalb, sauces Kräuter and Knoblauch, 201 Cola |
+| Finn | 3 with Kalb, sauces Kräuter and Knoblauch, 170 klein |
 | Greta | 3 with Geflügel, Kräuter, "ohne Zwiebeln" |
 | Hannes | 132 with Kräuter |
 | Ida | 3 with Geflügel, Kräuter, "Ohne  zwiebeln " |
@@ -91,10 +95,10 @@ PIZZA
 VEGETARISCH
 1x Nr. 132 Halloumi Döner vegetarisch, Kräuter
 
-GETRÄNKE
-2x Nr. 201 Dose 0,5 Liter, Cola
+FAST FOOD
+2x Nr. 170 Pommes, klein
 
-11 Teile, zusammen 72,50 €
+11 Teile, zusammen 75,50 €
 ```
 
 I need it in three forms: on screen, large enough to read out over the phone, as plain text to copy into WhatsApp, and as a clean print page. WhatsApp doesn't use a fixed width font, so don't line things up with spaces.
@@ -112,6 +116,8 @@ Write the way you would text a friend: short, concrete, no marketing tone, no em
 - "Hallo Anna, was willst du essen?"
 - "Ist notiert. Du kannst es noch ändern, bis wir bestellen."
 - "Den Code kenne ich nicht. Schau nochmal in WhatsApp nach."
+- "Mehr als zwei Sachen gehen leider nicht."
+- "Damit wärst du über 20 €. Nimm lieber was Kleineres."
 - "Die Bestellung ist raus. Das hier hast du genommen:"
 - "Hi Anna, hier kannst du dir dein Essen aussuchen: LINK Falls der Link nicht geht, gib auf der Seite den Code K7M4TQ ein."
 
@@ -121,7 +127,7 @@ Take the look from the printed card, which everyone here knows: big dish numbers
 
 - One Cloudflare Worker that serves the static files and the API, with D1 for people, orders and settings. TypeScript, few dependencies. This is small enough to work without a frontend framework.
 - Check the current Cloudflare docs for the Worker config, static assets, D1 migrations and rate limiting. Don't rely on memory there.
-- The server checks every order against `menu.json` (dish, size, required choices, allowed values) and calculates all prices itself.
+- The server checks every order against `menu.json` (dish, size, required choices, allowed values, both limits) and calculates all prices itself.
 - Replacing an order is atomic, and the database itself guarantees one order per person.
 - Text typed by guests ends up on my organiser page. Always render it as text, never as HTML.
 - Codes stay readable in the database, because I need to resend them. That is fine for this purpose.
@@ -138,8 +144,8 @@ You will need me for `wrangler login`, since that opens a browser. After that yo
 
 ## Done when
 
-- The tests pass, including the example above.
-- You have gone through the whole flow in a real browser at phone width: create people, open a link, order, change the order, close ordering, read the merged order. Look at screenshots of each page and fix what looks off.
+- The tests pass, including the example above and both limits: a third item and 20,50 € are refused, exactly 20,00 € is accepted.
+- You have gone through the whole flow in a real browser at phone width: create people, open a link, order, change the order, run into each limit, close ordering, read the merged order. Look at screenshots of each page and fix what looks off.
 - You have checked the visible text of all pages, the WhatsApp message and the copied order for semicolons and dashes.
 - The site is live, and you have repeated the flow there with an invented person and removed that person afterwards.
 - A short README tells me how to run it, deploy it, set the organiser secret and wipe all data after the event.
