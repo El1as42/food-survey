@@ -6,7 +6,7 @@ People open the site on their phone from a WhatsApp message, spend two minutes o
 
 ## What is already in the repo
 
-`food-menu/*.jpg` are seven photos of the printed card. They are the source of truth.
+`food-menu/*.jpg` are seven photos of the printed card. They are the source of truth for the dishes and only there for you to look things up. Nothing from them goes on the site, neither the pages themselves nor parts of their pictures.
 
 `food-menu/menu.json` holds the 142 dishes we offer, transcribed and checked against the photos. Use it as the menu data and don't retype anything. If a name, ingredient or price differs from the photo, the photo wins. Fix the file and tell me.
 
@@ -19,7 +19,7 @@ What you need to know about that file:
 - `options` points into `option_groups`: meat, sauces, sides, extra toppings and so on. These are what the restaurant would otherwise ask back about, so a dish can't be saved until its required choices are made.
 - `vegetarian` is `marked` when the card itself calls the dish vegetarian. `by_ingredients` only means that no meat or fish is listed. Show both in a vegetarian filter, but word them differently, because the second one is not the restaurant's promise.
 - `check` explains where the card is odd. Read all of these. The most important ones are 11, 20 and 28: they share their names with the vegetarian dishes 132, 137 and 141 but almost certainly contain meat. Make that impossible to miss when somebody picks one.
-- `codes` are the printed additive and allergen codes, and they have gaps. Dish 64 has cream sauce but no milk code. So don't build an allergen filter and don't show allergens per dish. Link to the photos of the card instead, with one line telling people with an allergy to ask the restaurant.
+- `codes` are the printed additive and allergen codes, and they have gaps. Dish 64 has cream sauce but no milk code. So don't build an allergen filter and don't show allergens per dish. Just add one line telling people with an allergy to ask the restaurant directly.
 
 ## Ordering
 
@@ -105,9 +105,36 @@ I need it in three forms: on screen, large enough to read out over the phone, as
 
 Besides this example, test with many random orders that expanding the merged result gives back exactly the original items, that count and total match, and that the sequence of the orders makes no difference.
 
-## Look and wording
+## Look
 
-It should feel like a friend made it for this evening. It should not look or read like generated output.
+It should look and work like the ordering software of a real restaurant. People know that kind of app, so nobody should need an explanation.
+
+- At the top the title of the evening and "Hallo Anna, was willst du essen?". Right below it the search and a bar with the categories. The bar stays visible and follows along while scrolling.
+- Each dish is a row with its picture, number, name, ingredients, price and a button to add it. Dishes with two sizes show "ab 7,50 €".
+- Tapping a dish opens a sheet from the bottom with the picture in large, then size, meat, sauces, toppings and wishes, and a button with the final price.
+- A bar at the bottom shows the current order and its total, and opens the summary. On a laptop the order sits next to the menu instead.
+- My organiser page looks like the order screen in a kitchen: compact, large numbers, no pictures.
+
+Use a light background, so the food stands out, with the dark brown and the yellow of the printed card as the colours of the site. Yellow works as a surface with dark text on it, not as text on a light background. Text has to be readable and buttons easy to hit on a small phone.
+
+Leave out everything that is only there because such apps usually have it: ratings, "Beliebt" labels, delivery times, payment, a hero section, gradients. Don't copy the brand of a known delivery service, and don't make it look like the restaurant's own official site.
+
+## Pictures
+
+Every dish gets a picture, and you draw all of them yourself as SVG in code. I really don't like the AI generated pictures on the printed card, so no image generator, no stock photos, no downloads, and nothing cropped or traced from the photos. The pictures should look like one illustrator drew them for this menu: clearly drawn food, not an imitation of a photo.
+
+- One style for everything: the same angle, the same line and shadow treatment, one small set of colours. Slightly irregular shapes, so it looks drawn and not stamped.
+- Pizzas are put together from their ingredients. Draw the base once and each topping once, then place the toppings that `menu.json` lists for that dish. Use the dish number as the seed, so every pizza looks different but always the same. "Schinken" and "Putenschinken", "Zwiebel" and "Zwiebeln", "Tomate" and "Tomaten" are the same topping.
+- When somebody adds toppings or builds a Pizza Wunsch, the picture in the sheet changes with it.
+- The other dishes get one base drawing per kind, such as Döner, Dürüm, plate, pasta, Auflauf, Calzone, Pide, salad, burger or Schnitzel. Add what sets the dish apart, such as pineapple, Halloumi, Falafel or fries.
+- A picture never shows an ingredient the dish doesn't have. This matters most for the vegetarian dishes: 132 must not show meat, and 11 must.
+- Start with three: Pizza Salami, a Döner and a salad. Get the style right on those before you draw the rest.
+- Judge them by looking, not by reading the code. Put all 142 on one overview page, take a screenshot, and look at them in the size of the list and in the size of the sheet. If you can't tell what it is without the name, redraw it. A simple, clean drawing is better than a detailed one that went wrong.
+- The menu still has to load and scroll smoothly on an older phone.
+
+## Wording
+
+It should feel like a friend made this for the evening. It should not read like generated text.
 
 No semicolons and no dashes of any kind in text that people see. That covers the page title, error messages, the WhatsApp message, the copied order and the print page. Write "11 bis 21 Uhr", not a range with a dash. The menu data is already free of them. Code is of course exempt.
 
@@ -120,8 +147,6 @@ Write the way you would text a friend: short, concrete, no marketing tone, no em
 - "Damit wärst du über 20 €. Nimm lieber was Kleineres."
 - "Die Bestellung ist raus. Das hier hast du genommen:"
 - "Hi Anna, hier kannst du dir dein Essen aussuchen: LINK Falls der Link nicht geht, gib auf der Seite den Code K7M4TQ ein."
-
-Take the look from the printed card, which everyone here knows: big dish numbers, yellow names, dark brown. The dish number is the strongest element, because that is how people talk about this menu. Skip landing page habits such as a hero section, gradients, rows of icon cards or stock photos. The first thing on the page is the name of the person and the food. Text has to be readable and buttons easy to hit on a small phone.
 
 ## Technical
 
@@ -140,12 +165,13 @@ Commit in small, sensible steps and push each one straight to `main` on `origin`
 
 ## When to ask me
 
-You will need me for `wrangler login`, since that opens a browser. After that you may create the database and deploy to my account. The name of the Worker is visible in every link, so suggest a short one without a dash before the first deploy. Decide everything else yourself and tell me at the end what you decided.
+You will need me for `wrangler login`, since that opens a browser. After that you may create the database and deploy to my account. The name of the Worker is visible in every link, so suggest a short one without a dash before the first deploy. At the same moment, show me the overview with all pictures, so I can say if I don't like the style. Decide everything else yourself and tell me at the end what you decided.
 
 ## Done when
 
 - The tests pass, including the example above and both limits: a third item and 20,50 € are refused, exactly 20,00 € is accepted.
 - You have gone through the whole flow in a real browser at phone width: create people, open a link, order, change the order, run into each limit, close ordering, read the merged order. Look at screenshots of each page and fix what looks off.
+- You have looked at the picture of every dish and compared it with its ingredients.
 - You have checked the visible text of all pages, the WhatsApp message and the copied order for semicolons and dashes.
 - The site is live, and you have repeated the flow there with an invented person and removed that person afterwards.
 - A short README tells me how to run it, deploy it, set the organiser secret and wipe all data after the event.
