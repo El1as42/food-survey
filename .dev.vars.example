@@ -1,0 +1,2 @@
+# Copy to .dev.vars for local development. At least 20 characters.
+ORGA_SECRET=nur-fuer-den-eigenen-rechner

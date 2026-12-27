@@ -1,0 +1,21 @@
+{
+  "$schema": "./node_modules/wrangler/config-schema.json",
+  "name": "mahlzeit",
+  "main": "src/worker/index.ts",
+  "compatibility_date": "2026-12-17",
+  "workers_dev": true,
+  "preview_urls": false,
+  // Wrangler's own usage statistics
+  "send_metrics": false,
+  "dependencies_instrumentation": { "enabled": false },
+  "assets": {
+    "directory": "./dist",
+    // Everything else is a plain file, only the API runs code.
+    "run_worker_first": ["/api/*"]
+  },
+  "d1_databases": [
+    { "binding": "DB", "database_name": "mahlzeit", "database_id": "00000000-0000-0000-0000-000000000000", "migrations_dir": "migrations" }
+  ],
+  // The password of the organiser page. It also signs the session cookies.
+  "secrets": { "required": ["ORGA_SECRET"] }
+}

@@ -64,14 +64,13 @@ function settle(spots: Spot[], start: number): void {
  * toppings of the card come first, so adding an extra never moves them.
  */
 export function pizzaToppings(pic: Picture, card: Piece[], extra: Piece[]): void {
-  const all = [...card, ...extra];
-  const crowd = Math.min(1.15, Math.max(0.34, 2.6 / (all.length + 1.1)));
+  const share = (n: number): number => Math.min(1.15, Math.max(0.34, 2.6 / (n + 1.1)));
   const spots: Spot[] = [];
-  const lay = (list: Piece[], share: number, salt: number): void => {
+  const lay = (list: Piece[], part: number, salt: number): void => {
     const rng = new Rng(pic.seed * 101 + salt);
     const start = spots.length;
     const queue: Piece[] = [];
-    const left = list.map((name) => Math.max(4, Math.round((COUNT[name] ?? 9) * share)));
+    const left = list.map((name) => Math.max(4, Math.round((COUNT[name] ?? 9) * part)));
     while (left.some((n) => n > 0)) {
       list.forEach((name, i) => { if (left[i]! > 0) { left[i]!--; queue.push(name); } });
     }
@@ -92,8 +91,8 @@ export function pizzaToppings(pic: Picture, card: Piece[], extra: Piece[]): void
     }
     settle(spots, start);
   };
-  lay(card, crowd, 1);
-  extra.forEach((name, i) => lay([name], crowd, 50 + i));
+  lay(card, share(card.length), 1);
+  extra.forEach((name, i) => lay([name], share(card.length + extra.length), 50 + i));
   const rng = new Rng(pic.seed * 7 + 3);
   spots
     .map((s, i) => ({ ...s, i }))

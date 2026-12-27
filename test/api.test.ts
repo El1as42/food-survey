@@ -1,0 +1,234 @@
+import { env, exports } from 'cloudflare:workers';
+import { beforeEach, describe, expect, it } from 'vitest';
+import type { ApiError, GuestState, OrgaState } from '../src/shared/api.ts';
+import { waitAfter } from '../src/worker/auth.ts';
+
+const HOST = 'https://essen.example';
+let ip = 0;
+
+/** A phone: keeps its cookies and has its own address. */
+class Phone {
+  cookies = new Map<string, string>();
+  address = `198.51.100.${++ip % 250}`;
+  /** Whose page is open. Sent along with every order. */
+  id = 0;
+  async ask<T = GuestState>(method: string, path: string, body?: unknown, headers: Record<string, string> = {}): Promise<{ status: number; data: T & ApiError; cookie: string | null }> {
+    const res = await exports.default.fetch(`${HOST}/api/${path}`, {
+      method,
+      headers: {
+        'CF-Connecting-IP': this.address, Origin: HOST, Cookie: [...this.cookies].map(([k, v]) => `${k}=${v}`).join('; '),
+        ...(method === 'GET' ? {} : { 'Content-Type': 'application/json' }), ...headers,
+      },
+      ...(method === 'GET' ? {} : { body: typeof body === 'string' ? body : JSON.stringify(path === 'order' ? { id: this.id, ...(body as object) } : body ?? {}) }),
+    });
+    const cookie = res.headers.get('Set-Cookie');
+    const data = await res.json<T & ApiError>();
+    if (path === 'login' && res.ok) this.id = (data as unknown as GuestState).id;
+    if (cookie) { const [pair] = cookie.split(';'); const at = pair!.indexOf('='); this.cookies.set(pair!.slice(0, at), pair!.slice(at + 1)); }
+    return { status: res.status, data, cookie };
+  }
+}
+
+const FRIES = { nr: 170, size: 'klein' };
+const HUNDRED = { nr: 81, size: 'gross' };
+let orga: Phone;
+
+beforeEach(async () => {
+  await env.DB.batch(['DELETE FROM people', 'DELETE FROM wrong_codes', "UPDATE settings SET open = 1, title = 'Test', deadline = ''"].map((q) => env.DB.prepare(q)));
+  orga = new Phone();
+  await orga.ask('POST', 'orga/login', { code: env.ORGA_SECRET });
+});
+
+const state = async (): Promise<OrgaState> => (await orga.ask<OrgaState>('GET', 'orga/state')).data;
+async function invite(name: string): Promise<{ phone: Phone; code: string; id: number }> {
+  const { data } = await orga.ask<OrgaState>('POST', 'orga/people', { names: [name] });
+  const { code, id } = data.people.find((p) => p.name === name)!;
+  const phone = new Phone();
+  await phone.ask('POST', 'login', { code });
+  return { phone, code, id };
+}
+
+describe('logging in', () => {
+  it('takes the code in any spelling and sets a safe cookie', async () => {
+    const { code } = await invite('Anna');
+    const phone = new Phone();
+    const r = await phone.ask('POST', 'login', { code: ` ${code.slice(0, 3).toLowerCase()} ${code.slice(3)} ` });
+    expect(r.status).toBe(200);
+    expect(r.data.name).toBe('Anna');
+    for (const flag of ['HttpOnly', 'Secure', 'SameSite=Lax']) expect(r.cookie).toContain(flag);
+    expect((await phone.ask('GET', 'me')).data.name).toBe('Anna');
+  });
+  it('works again and again with the same code, and the newest code wins', async () => {
+    const a = await invite('Anna'), b = await invite('Ben');
+    const phone = new Phone();
+    for (const [code, name] of [[a.code, 'Anna'], [a.code, 'Anna'], [b.code, 'Ben']]) expect((await phone.ask('POST', 'login', { code })).data.name).toBe(name);
+    expect((await phone.ask('GET', 'me')).data.name).toBe('Ben');
+  });
+  it('refuses a forged or foreign cookie', async () => {
+    const a = await invite('Anna'), b = await invite('Ben');
+    const [, until, mac] = a.phone.cookies.get('gast')!.split('.');
+    const thief = new Phone();
+    thief.cookies.set('gast', `${b.id}.${until}.${mac}`);
+    expect((await thief.ask('GET', 'me')).status).toBe(401);
+    thief.cookies.set('gast', `${a.id}.${Number(until) + 1}.${mac}`);
+    expect((await thief.ask('GET', 'me')).status).toBe(401);
+  });
+  it('ends old sessions when somebody gets a new code', async () => {
+    const { phone, code, id } = await invite('Anna');
+    await orga.ask('POST', `orga/people/${id}/code`);
+    const fresh = (await state()).people[0]!.code;
+    expect(fresh).not.toBe(code);
+    expect((await phone.ask('GET', 'me')).status).toBe(401);
+    expect((await phone.ask('PUT', 'order', { items: [FRIES] })).status).toBe(401);
+    expect((await phone.ask('POST', 'login', { code })).status).toBe(401);
+    expect((await phone.ask('POST', 'login', { code: fresh })).status).toBe(200);
+  });
+  it('slows down after a few wrong codes, but only for that sender', async () => {
+    const { code } = await invite('Anna');
+    const guesser = new Phone();
+    const tries = [];
+    for (let i = 0; i < 7; i++) tries.push((await guesser.ask('POST', 'login', { code: 'WRONGX' })).status);
+    expect(tries).toEqual([401, 401, 401, 401, 401, 429, 429]);
+    expect((await guesser.ask('POST', 'login', { code })).data.reason).toBe('wait');
+    expect((await new Phone().ask('POST', 'login', { code })).status).toBe(200);
+    // After the pause the right code works again.
+    await env.DB.prepare('UPDATE wrong_codes SET last_at = last_at - 6000').run();
+    expect((await guesser.ask('POST', 'login', { code })).status).toBe(200);
+    expect([4, 5, 6, 7, 20].map(waitAfter)).toEqual([0, 5, 10, 20, 300]);
+  });
+  it('lets a whole party in through one WiFi', async () => {
+    const guests = [];
+    for (let i = 0; i < 20; i++) guests.push(await invite(`Gast ${i}`));
+    const all = await Promise.all(guests.map(({ code }) => { const p = new Phone(); p.address = '203.0.113.9'; return p.ask('POST', 'login', { code }); }));
+    expect(all.every((r) => r.status === 200)).toBe(true);
+  });
+  it('protects the organiser page', async () => {
+    const { phone } = await invite('Anna');
+    for (const [m, p] of [['GET', 'state'], ['POST', 'people'], ['PUT', 'open'], ['PUT', 'settings'], ['DELETE', 'people/1'], ['PATCH', 'people/1'], ['POST', 'people/1/code']] as const) {
+      expect((await phone.ask(m, `orga/${p}`, {})).status, p).toBe(401);
+    }
+    expect((await phone.ask('POST', 'orga/login', { code: 'nope' })).status).toBe(401);
+    phone.cookies.set('orga', phone.cookies.get('gast')!);
+    expect((await phone.ask('GET', 'orga/state')).status).toBe(401);
+  });
+});
+
+describe('ordering', () => {
+  it('saves, replaces and shows only the own order', async () => {
+    const a = await invite('Anna'), b = await invite('Ben');
+    expect((await a.phone.ask('GET', 'me')).data).toMatchObject({ order: null, rev: 0, open: true });
+    const first = await a.phone.ask('PUT', 'order', { items: [FRIES, FRIES] });
+    expect(first.data).toMatchObject({ rev: 1, order: { eating: true } });
+    const second = await a.phone.ask('PUT', 'order', { items: [HUNDRED] });
+    expect(second.data.rev).toBe(2);
+    expect(second.data.order!.items.map((i) => i.nr)).toEqual([81]);
+    expect((await b.phone.ask('GET', 'me')).data.order).toBeNull();
+    expect(JSON.stringify((await b.phone.ask('GET', 'me')).data)).not.toContain('Anna');
+    expect((await env.DB.prepare('SELECT count(*) AS n FROM orders').first<{ n: number }>())!.n).toBe(1);
+  });
+  it('enforces both limits and keeps the old order', async () => {
+    const { phone } = await invite('Anna');
+    expect((await phone.ask('PUT', 'order', { items: [HUNDRED, HUNDRED] })).status).toBe(200);
+    const third = await phone.ask('PUT', 'order', { items: [FRIES, FRIES, FRIES] });
+    expect([third.status, third.data.error]).toEqual([422, 'Mehr als zwei Sachen gehen leider nicht.']);
+    const dear = await phone.ask('PUT', 'order', { items: [HUNDRED, { ...HUNDRED, choices: { extra_belag: ['Mais'] } }] });
+    expect([dear.status, dear.data.error]).toEqual([422, 'Damit wärst du über 20 €. Nimm lieber was Kleineres.']);
+    expect((await phone.ask('GET', 'me')).data.order!.items).toHaveLength(2);
+    expect((await state()).people[0]!.total).toBe(2000);
+  });
+  it('refuses rubbish', async () => {
+    const { phone } = await invite('Anna');
+    for (const body of [{}, { items: [] }, { items: 'x' }, { items: [{ nr: 3 }] }, { items: [null] }]) expect((await phone.ask('PUT', 'order', body)).status).toBe(422);
+    for (const body of ['', '[]', '{', 'x'.repeat(30_000)]) expect((await phone.ask('PUT', 'order', body)).status).toBe(400);
+    expect((await phone.ask('PUT', 'order', { items: [FRIES] }, { Origin: 'https://evil.example' })).status).toBe(403);
+    expect((await phone.ask('PUT', 'order', { items: [FRIES] }, { 'Content-Type': 'text/plain' })).status).toBe(400);
+    expect((await phone.ask('GET', 'me')).data.order).toBeNull();
+  });
+  it('knows the difference between not eating and not answered', async () => {
+    const { phone } = await invite('Anna');
+    await invite('Ben');
+    await phone.ask('PUT', 'order', { items: [FRIES] });
+    await phone.ask('PUT', 'order', { eating: false });
+    const s = await state();
+    expect(s.people.map((p) => p.status)).toEqual(['none', 'missing']);
+    expect(s.merged.count).toBe(0);
+    await phone.ask('PUT', 'order', { items: [FRIES] });
+    expect((await state()).people[0]!.status).toBe('order');
+  });
+  it('is refused after closing and possible again after reopening', async () => {
+    const { phone } = await invite('Anna');
+    await phone.ask('PUT', 'order', { items: [FRIES] });
+    await orga.ask('PUT', 'orga/open', { open: false });
+    for (const body of [{ items: [HUNDRED] }, { eating: false }]) {
+      const r = await phone.ask('PUT', 'order', body);
+      expect([r.status, r.data.reason]).toEqual([409, 'closed']);
+    }
+    expect((await phone.ask('GET', 'me')).data).toMatchObject({ open: false, order: { items: [{ nr: 170 }] } });
+    await orga.ask('PUT', 'orga/open', { open: true });
+    expect((await phone.ask('PUT', 'order', { items: [HUNDRED] })).status).toBe(200);
+  });
+  it('allows one order per person in the database itself', async () => {
+    const { id } = await invite('Anna');
+    const insert = () => env.DB.prepare("INSERT INTO orders (person_id, eating, items) VALUES (?, 1, '[]')").bind(id).run();
+    await insert();
+    await expect(insert()).rejects.toThrow(/UNIQUE/);
+  });
+  it('never saves under another name when a second code was opened meanwhile', async () => {
+    const a = await invite('Anna'), b = await invite('Ben');
+    await a.phone.ask('POST', 'login', { code: b.code });
+    const r = await a.phone.ask('PUT', 'order', { id: a.id, items: [FRIES] });
+    expect([r.status, r.data.reason]).toEqual([409, 'other']);
+    expect((await state()).merged.count).toBe(0);
+  });
+  it('ends up with one complete order when two arrive at once', async () => {
+    const { phone } = await invite('Anna');
+    await Promise.all(Array.from({ length: 10 }, (_, i) => phone.ask('PUT', 'order', { items: i % 2 ? [FRIES, FRIES] : [HUNDRED] })));
+    const { order, rev } = (await phone.ask('GET', 'me')).data;
+    expect(rev).toBe(10);
+    expect(['[81]', '[170,170]']).toContain(JSON.stringify(order!.items.map((i) => i.nr)));
+  });
+});
+
+describe('the organiser', () => {
+  it('adds, renames and removes people', async () => {
+    const added = await orga.ask<OrgaState>('POST', 'orga/people', { names: ['  Zoe ', 'Änne', '', 'Ben'] });
+    expect(added.data.people.map((p) => p.name)).toEqual(['Änne', 'Ben', 'Zoe']);
+    expect(new Set(added.data.people.map((p) => p.code)).size).toBe(3);
+    expect((await orga.ask('POST', 'orga/people', { names: ['Carla', 'ben'] })).data.error).toContain('ben steht schon');
+    expect((await state()).people).toHaveLength(3);
+    const zoe = added.data.people[2]!;
+    expect((await orga.ask('PATCH', `orga/people/${zoe.id}`, { name: 'BEN' })).status).toBe(422);
+    expect((await orga.ask<OrgaState>('PATCH', `orga/people/${zoe.id}`, { name: 'Zoë' })).data.people[2]).toMatchObject({ name: 'Zoë', code: zoe.code });
+  });
+  it('removes the order together with the person', async () => {
+    const { phone, id } = await invite('Anna');
+    await phone.ask('PUT', 'order', { items: [FRIES] });
+    const left = (await orga.ask<OrgaState>('DELETE', `orga/people/${id}`)).data;
+    expect([left.people.length, left.merged.count]).toEqual([0, 0]);
+    expect((await env.DB.prepare('SELECT count(*) AS n FROM orders').first<{ n: number }>())!.n).toBe(0);
+    expect((await phone.ask('GET', 'me')).status).toBe(401);
+  });
+  it('sees both lists with matching sums', async () => {
+    const a = await invite('Anna'), b = await invite('Ben');
+    await a.phone.ask('PUT', 'order', { items: [{ nr: 3, choices: { fleisch: ['Kalb'], sosse: ['Knoblauch', 'Kräuter'] }, note: '<b>fett</b>' }, FRIES] });
+    await b.phone.ask('PUT', 'order', { items: [FRIES] });
+    const s = await state();
+    expect(s.text).toBe('DÖNER\n1x Nr. 3 Döner, Kalb, Kräuter + Knoblauch, „<b>fett</b>“\n\nFAST FOOD\n2x Nr. 170 Pommes, klein\n\n3 Teile, zusammen 15,00 €');
+    expect(s.text).not.toMatch(/Anna|Ben/);
+    expect(s.people.map((p) => [p.name, p.total, p.dishes.length])).toEqual([['Anna', 1100, 2], ['Ben', 400, 1]]);
+    expect(s.people.reduce((n, p) => n + p.total, 0)).toBe(s.merged.total);
+  });
+  it('sets title and deadline for the guests', async () => {
+    const { phone } = await invite('Anna');
+    await orga.ask('PUT', 'orga/settings', { title: ' Spieleabend ', deadline: 'Bitte bis Freitag 18 Uhr' });
+    expect((await phone.ask('GET', 'me')).data).toMatchObject({ title: 'Spieleabend', deadline: 'Bitte bis Freitag 18 Uhr' });
+    expect((await orga.ask('PUT', 'orga/settings', { title: ' ' })).status).toBe(422);
+  });
+  it('is told when a saved order no longer fits the menu', async () => {
+    const { id, phone } = await invite('Anna');
+    await env.DB.prepare('INSERT INTO orders (person_id, eating, items) VALUES (?, 1, ?)').bind(id, JSON.stringify([{ nr: 999 }])).run();
+    const s = await state();
+    expect([s.people[0]!.status, s.merged.count]).toEqual(['broken', 0]);
+    expect((await phone.ask('GET', 'me')).data.order).toBeNull();
+  });
+});

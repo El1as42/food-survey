@@ -4,7 +4,7 @@ import type { Dish } from './menu.ts';
 const WORDS = {
   ananas: /Ananas/,
   broccoli: /Broccoli/,
-  champignons: /Champignon/,
+  champignons: /Champignons(?!oße)/,
   doenerfleisch: /Dönerfleisch/,
   ei: /\bEi\b/,
   gefluegel: /Geflügelfleisch/,

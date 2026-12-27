@@ -94,6 +94,7 @@ export function pide(pic: Picture, list: Piece[], cheese: boolean, salat: Piece[
   if (salat.length) {
     for (const [x, y] of [[168, 158], [204, 152], [186, 166], [150, 168], [214, 168]] as const) put(pic, rng, 'eisbergsalat', x, y, { s: 1.25 });
     pile(pic, rng, salat, 5, 184, 160, 26, 10, 0.95, 3);
+    pic.shown.add('salat');
   }
 }
 

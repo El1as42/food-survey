@@ -1,0 +1,143 @@
+import { describe, expect, it } from 'vitest';
+import { Rng } from '../src/art/core.ts';
+import { ALPHABET, cleanCode, newCode } from '../src/shared/codes.ts';
+import { CATEGORIES, DISHES, dishByNr, GROUPS, MEAT_TWIN, sizesOf } from '../src/shared/menu.ts';
+import { checkItem, checkOrder, priceOf } from '../src/shared/order.ts';
+import { euro } from '../src/shared/money.ts';
+import { wishesFor } from '../src/shared/wishes.ts';
+import { clean, randomInput, shuffle } from './random.ts';
+
+const pizza = (nr: number, size: string, extra: string[] = []) => ({ nr, size, choices: { extra_belag: extra } });
+const message = (input: unknown): string => { const r = checkOrder(input); return r.ok ? 'ok' : r.message; };
+
+describe('the two limits', () => {
+  it('accepts exactly 20,00 €', () => {
+    expect(message([pizza(81, 'gross'), pizza(82, 'gross')])).toBe('ok');
+    expect(message([pizza(72, 'gross', ['Mais', 'Ei']), pizza(81, 'gross')])).toBe('ok');
+  });
+  it('refuses 20,50 €', () => {
+    const items = [pizza(81, 'gross', ['Mais']), { nr: 48, choices: { ueberbacken: ['ja'] } }];
+    expect(message([pizza(72, 'klein', Array.from(GROUPS.extra_belag.values!).slice(0, 5)), pizza(81, 'gross')])).toBe('ok');
+    const over = [pizza(72, 'klein', Array.from(GROUPS.extra_belag.values!).slice(0, 6)), pizza(81, 'gross')];
+    expect(over.reduce((s, i) => s + priceOf(clean(i)), 0)).toBe(2050);
+    expect(message(over)).toBe('Damit wärst du über 20 €. Nimm lieber was Kleineres.');
+    expect(message(items)).toBe('Damit wärst du über 20 €. Nimm lieber was Kleineres.');
+  });
+  it('refuses a third item, also when it is the same dish', () => {
+    const fries = { nr: 170, size: 'klein' };
+    expect(message([fries, fries])).toBe('ok');
+    expect(message([fries, fries, fries])).toBe('Mehr als zwei Sachen gehen leider nicht.');
+  });
+  it('counts extras only towards the price', () => {
+    expect(message([pizza(72, 'klein', ['Mais', 'Ei', 'Salami']), pizza(72, 'klein', ['Mais', 'Ei', 'Salami'])])).toBe('ok');
+  });
+});
+
+describe('checking an item', () => {
+  const missing = (input: unknown) => { const r = checkItem(input); return r.ok ? null : r.missing; };
+  it('asks for everything that is required', () => {
+    expect(missing({ nr: 72 })).toBe('size');
+    expect(missing({ nr: 3 })).toBe('fleisch');
+    expect(missing({ nr: 3, choices: { fleisch: ['Kalb'] } })).toBe('sosse');
+    expect(missing({ nr: 6, choices: { fleisch: ['Kalb'], sosse: [] } })).toBe('beilage_box');
+    expect(missing({ nr: 106, size: 'klein', choices: {} })).toBe('wunsch_belag');
+    expect(missing({ nr: 175 })).toBe('dip');
+  });
+  it('takes "ohne Soße" as an answer', () => {
+    expect(checkItem({ nr: 3, choices: { fleisch: ['Kalb'], sosse: [] } }).ok).toBe(true);
+  });
+  it('allows at most three toppings on a Pizza Wunsch, all included', () => {
+    const wunsch = (n: number) => ({ nr: 106, size: 'gross', choices: { wunsch_belag: GROUPS.wunsch_belag.values!.slice(0, n) } });
+    expect(priceOf(clean(wunsch(3)))).toBe(1100);
+    expect(checkItem(wunsch(4)).ok).toBe(false);
+  });
+  it.each([
+    ['unknown dish', { nr: 107, size: 'klein' }],
+    ['drink', { nr: 200 }],
+    ['size that does not exist', { nr: 149, size: 'klein' }],
+    ['size on a dish without sizes', { nr: 110, size: 'gross' }],
+    ['Family size', { nr: 72, size: 'family' }],
+    ['choice of another dish', { nr: 72, size: 'klein', choices: { fleisch: ['Kalb'] } }],
+    ['invented value', { nr: 3, choices: { fleisch: ['Lamm'], sosse: [] } }],
+    ['two kinds of meat', { nr: 3, choices: { fleisch: ['Kalb', 'Geflügel'], sosse: [] } }],
+    ['same topping twice', { nr: 72, size: 'klein', choices: { extra_belag: ['Mais', 'Mais'] } }],
+    ['wish that is not offered', { nr: 72, size: 'klein', wishes: ['ohne Ananas'] }],
+    ['price from the client', { nr: 72, size: 'klein', price: 1 }],
+    ['text that is too long', { nr: 72, size: 'klein', note: 'x'.repeat(121) }],
+    ['with and without at once', { nr: 77, size: 'klein', choices: { extra_belag: ['Zwiebeln'] }, wishes: ['ohne Zwiebeln'] }],
+    ['number as text', { nr: '72', size: 'klein' }],
+    ['prototype tricks', { nr: 72, size: 'klein', choices: { __proto__: null, constructor: ['x'] } }],
+    ['nothing', null],
+  ])('refuses: %s', (_, input) => {
+    expect(checkItem(input).ok).toBe(false);
+  });
+  it('forgets the order things were tapped in', () => {
+    for (let seed = 0; seed < 300; seed++) {
+      const rng = new Rng(seed), a = randomInput(rng);
+      const b = { ...a, wishes: shuffle(a.wishes, rng), choices: Object.fromEntries(shuffle(Object.entries(a.choices), rng).map(([k, v]) => [k, shuffle(v, rng)])) };
+      expect(JSON.stringify(clean(b))).toBe(JSON.stringify(clean(a)));
+      // Checking twice changes nothing.
+      expect(clean(clean(a))).toEqual(clean(a));
+    }
+  });
+});
+
+describe('prices', () => {
+  it('adds toppings by size and cheese on top', () => {
+    expect(priceOf(clean(pizza(72, 'klein', ['Mais', 'Ei'])))).toBe(850);
+    expect(priceOf(clean(pizza(72, 'gross', ['Mais', 'Ei'])))).toBe(1000);
+    expect(priceOf(clean({ nr: 35, choices: { ueberbacken: ['ja'] } }))).toBe(850);
+    expect(priceOf(clean({ nr: 35 }))).toBe(750);
+  });
+  it('are written the German way', () => {
+    expect([50, 750, 2000, 12345].map(euro)).toEqual(['0,50 €', '7,50 €', '20,00 €', '123,45 €']);
+  });
+});
+
+describe('the menu', () => {
+  it('has the 142 dishes and none that were left out', () => {
+    expect(DISHES).toHaveLength(142);
+    expect(new Set(DISHES.map((d) => d.order_name)).size).toBe(142);
+    for (const nr of [107, 108, 200, 205]) expect(dishByNr(nr)).toBeUndefined();
+    expect(DISHES.filter((d) => sizesOf(d).length === 1).map((d) => d.nr)).toEqual([148, 149, 150, 151, 152]);
+    expect(CATEGORIES.flatMap((c) => Object.keys(c.sizes ?? {})).every((s) => s === 'klein' || s === 'gross')).toBe(true);
+  });
+  it('has no dashes or semicolons', () => {
+    expect(JSON.stringify(CATEGORIES.map((c) => [c.title, c.subtitle, c.sizes, c.items.map((d) => [d.name, d.order_name, d.description])]))).not.toMatch(/[;\u2010-\u2015\u2212-]/);
+  });
+  it('knows the meat dishes that share a name with a vegetarian one', () => {
+    for (const [meat, veggie] of Object.entries(MEAT_TWIN)) {
+      expect(dishByNr(+meat)!.name).toBe(dishByNr(veggie)!.name);
+      expect(dishByNr(+meat)!.options).toContain('fleisch');
+      expect(dishByNr(+meat)!.vegetarian).toBeNull();
+      expect(dishByNr(veggie)!.vegetarian).toBe('marked');
+    }
+  });
+  it('offers wishes that make sense', () => {
+    const w = (nr: number) => wishesFor(dishByNr(nr)!);
+    expect(w(3)).toEqual(['ohne Zwiebeln', 'ohne Tomaten', 'ohne Gurke', 'ohne Kraut', 'extra scharf']);
+    expect(w(9)).toEqual(['extra scharf']);
+    expect(w(71)).toEqual(['extra scharf']);
+    expect(w(100)).toEqual(['ohne Zwiebeln', 'ohne Tomaten', 'extra scharf']);
+    expect(w(170)).toEqual(['ohne Mayo', 'ohne Ketchup']);
+    expect(w(175)).toEqual([]);
+    expect(w(180)).toEqual([]);
+  });
+});
+
+describe('codes', () => {
+  it('have six characters nobody can mix up', () => {
+    const codes = Array.from({ length: 2000 }, newCode);
+    for (const c of codes) expect(c).toMatch(new RegExp(`^[${ALPHABET}]{6}$`));
+    expect(ALPHABET).not.toMatch(/[0O1IL]/);
+    // Every character turns up about equally often.
+    const seen = new Map<string, number>();
+    for (const ch of codes.join('')) seen.set(ch, (seen.get(ch) ?? 0) + 1);
+    const mean = 12000 / ALPHABET.length;
+    expect(seen.size).toBe(ALPHABET.length);
+    for (const n of seen.values()) expect(Math.abs(n - mean)).toBeLessThan(mean * 0.3);
+  });
+  it('can be typed carelessly', () => {
+    expect(cleanCode(' k7m 4tq ')).toBe('K7M4TQ');
+  });
+});
