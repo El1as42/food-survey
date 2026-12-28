@@ -255,13 +255,16 @@ const mine = (): Child => me.mine.length > 1 && h('div', { class: 'mine', role: 
 const head = (...more: Child[]): HTMLElement => h('header', { class: 'top' }, h('div', { class: 'wrap' }, mine(), h('p', { class: 'evening' }, me.title), more));
 
 /** One item the way it was ordered, with everything that was chosen. */
+/** Above the name, because "3 Döner" reads like three of them. */
+const nrTag = (nr: number): HTMLElement => h('span', { class: 'nr' }, `Nr. ${nr}`);
+
 function itemRow(item: Item, ...more: Child[]): HTMLElement {
   const dish = dishByNr(item.nr)!;
   const what = describe(item);
   return h('li', { class: 'item' },
     h('img', { src: drawn(dish, item), alt: '', width: 72, height: 60 }),
     h('div', { class: 'text' },
-      h('p', { class: 'name' }, h('span', { class: 'nr' }, item.nr), ' ', dish.order_name, item.size && sizesOf(dish).length > 1 ? `, ${SIZE_NAME[item.size]}` : ''),
+      h('p', { class: 'name' }, nrTag(item.nr), dish.order_name, item.size && sizesOf(dish).length > 1 ? `, ${SIZE_NAME[item.size]}` : ''),
       what && h('p', { class: 'what' }, what),
       more),
     h('p', { class: 'price' }, euro(priceOf(item))));
@@ -322,7 +325,7 @@ function dishRow(d: Dish): HTMLElement {
     h('button', { class: 'open', type: 'button', onclick: () => { clearErrors(); openDish(d); } },
       h('img', { src: picture(d.nr), alt: '', width: 96, height: 80, loading: 'lazy', decoding: 'async' }),
       h('span', { class: 'text' },
-        h('span', { class: 'name' }, h('span', { class: 'nr' }, d.nr), ' ', d.order_name),
+        h('span', { class: 'name' }, nrTag(d.nr), d.order_name),
         ingredients(d) && h('span', { class: 'what' }, ingredients(d)),
         veggieTag(d),
         h('span', { class: 'price' }, pricedFrom(d)))),
@@ -692,7 +695,7 @@ function openPick(p: Pick): void {
   openSheet([
     h('div', { class: 'picbox' }, img),
     h('div', { class: 'body' },
-      h('h2', {}, h('span', { class: 'nr' }, d.nr), ' ', d.order_name),
+      h('h2', {}, nrTag(d.nr), d.order_name),
       ingredients(d) && h('p', { class: 'what' }, ingredients(d)),
       veggieTag(d),
       warn,

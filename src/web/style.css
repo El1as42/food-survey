@@ -49,7 +49,7 @@ small { font-size: 14px; font-weight: 400; color: var(--quiet); }
 .quiet { color: var(--quiet); }
 .error { color: var(--red); font-weight: 500; }
 .error:empty { display: none; }
-.nr { font-weight: 500; color: var(--quiet); font-variant-numeric: tabular-nums; }
+.nr { display: block; width: max-content; margin-bottom: 4px; padding: 2px 8px; border-radius: 6px; background: var(--tile); color: var(--quiet); font-size: 13px; line-height: 1.3; font-weight: 500; }
 
 .main, .second {
   display: block;
@@ -224,7 +224,7 @@ fieldset .error { padding-bottom: 8px; }
   .columns { display: grid; grid-template-columns: minmax(0, 1fr) 340px; gap: 48px; align-items: start; }
   .cart { display: block; position: sticky; top: 80px; margin-top: 26px; max-height: calc(100vh - 100px); overflow-y: auto; padding: 20px; border-radius: 16px; background: var(--tile); }
   .cart .item, .cart .sum { border-color: #ddd0bb; }
-  .cart .item img { background: #fff; }
+  .cart .item img, .cart .nr { background: #fff; }
   .cart .link { display: block; }
   .cart .act .link { display: inline; }
   .bottom { display: none; }

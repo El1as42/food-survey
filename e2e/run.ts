@@ -247,6 +247,7 @@ try {
   assert.equal(p.url(), `${base}/`);
   await p.reload();
   await sees(p, `Hallo ${A}`);
+  assert.equal(await p.locator('.dish[data-nr="3"] .name').innerText(), 'Nr. 3\nDöner');
   await look(p, 'menu');
   say('wrong code, typed code, link and reload');
 
