@@ -142,13 +142,13 @@ describe('the menu', () => {
     for (const d of withMeat) expect(meat(d.nr, ['ohne Fleisch']).ok, String(d.nr)).toBe(false);
     const all = [11, 20, 28].flatMap((nr) => { const r = meat(nr, ['ohne Fleisch']); return r.ok ? [r.value] : []; });
     expect(orderText(mergeOrder(all))).toBe(`DÖNER
-1x Nr. 11 Halloumi Döner, ohne Fleisch, Kräuter
+1x Nr. 11 Halloumi Döner, ohne Fleisch, Soße: Kräuter
 
 DÜRÜM
-1x Nr. 20 Halloumi Dürüm, ohne Fleisch, Kräuter
+1x Nr. 20 Halloumi Dürüm, ohne Fleisch, Soße: Kräuter
 
 DÖNERTELLER
-1x Nr. 28 Halloumiteller, ohne Fleisch, Kräuter
+1x Nr. 28 Halloumiteller, ohne Fleisch, Soße: Kräuter
 
 3 Teile, zusammen 30,50 €`);
   });

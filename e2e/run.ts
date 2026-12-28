@@ -385,7 +385,7 @@ try {
   await look(p, 'summary');
   await button(p, 'Abschicken').click();
   await sees(p, 'Ist notiert.');
-  await sees(p, 'Kalb, Kräuter + Knoblauch, ohne Zwiebeln, „<img src=x onerror=alert(1)>“');
+  await sees(p, 'Kalb, Soße: Kräuter + Knoblauch, ohne Zwiebeln, „<img src=x onerror=alert(1)>“');
   assert.equal(await p.locator('.share .big').innerText(), codes.get(A));
   if (engine === 'chromium') {
     await button(p, 'Code kopieren').click();

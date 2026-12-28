@@ -218,7 +218,7 @@ describe('the organiser', () => {
     await a.phone.ask('PUT', 'order', { items: [{ nr: 3, choices: { fleisch: ['Kalb'], sosse: ['Knoblauch', 'Kräuter'] }, note: '<b>fett</b>' }, FRIES] });
     await b.phone.ask('PUT', 'order', { items: [FRIES] });
     const s = await state();
-    expect(orderText(merged(s))).toBe('DÖNER\n1x Nr. 3 Döner, Kalb, Kräuter + Knoblauch, „<b>fett</b>“\n\nFAST FOOD\n2x Nr. 170 Pommes, klein\n\n3 Teile, zusammen 15,00 €');
+    expect(orderText(merged(s))).toBe('DÖNER\n1x Nr. 3 Döner, Kalb, Soße: Kräuter + Knoblauch, „<b>fett</b>“\n\nFAST FOOD\n2x Nr. 170 Pommes, klein\n\n3 Teile, zusammen 15,00 €');
     expect(orderText(merged(s))).not.toMatch(/Anna|Ben/);
     expect(s.people.map((p) => [p.name, p.total, p.items.length])).toEqual([['Anna', 1100, 2], ['Ben', 400, 1]]);
     expect(s.people.reduce((n, p) => n + p.total, 0)).toBe(merged(s).total);

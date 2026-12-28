@@ -22,8 +22,8 @@ const EXAMPLE: Item[] = [
 
 const TEXT = `DÖNER
 4x Nr. 3 Döner
-   2x Geflügel, Kräuter, ohne Zwiebeln
-   2x Kalb, Kräuter + Knoblauch
+   2x Geflügel, Soße: Kräuter, ohne Zwiebeln
+   2x Kalb, Soße: Kräuter + Knoblauch
 
 PIZZA
 1x Nr. 72 Pizza Salami, klein
@@ -32,7 +32,7 @@ PIZZA
    1x extra Champignons
 
 VEGETARISCH
-1x Nr. 132 Halloumi Döner vegetarisch, Kräuter
+1x Nr. 132 Halloumi Döner vegetarisch, Soße: Kräuter
 
 FAST FOOD
 2x Nr. 170 Pommes, klein
@@ -67,7 +67,7 @@ describe('free text', () => {
   });
   it('stays next to tapped wishes', () => {
     const both = item(3, { choices: { fleisch: ['Kalb'], sosse: ['Chili'] }, wishes: ['extra scharf'], note: 'bitte halbieren' });
-    expect(headline(mergeOrder([both]).sections[0]!.lines[0]!)).toBe('Nr. 3 Döner, Kalb, Chili, extra scharf, „bitte halbieren“');
+    expect(headline(mergeOrder([both]).sections[0]!.lines[0]!)).toBe('Nr. 3 Döner, Kalb, Soße: Chili, extra scharf, „bitte halbieren“');
   });
 });
 

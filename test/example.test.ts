@@ -15,15 +15,15 @@ describe('the example for the organiser', () => {
 
 DÖNER
 9x Nr. 3 Döner
-   3x Kalb, Kräuter + Knoblauch
-   2x Geflügel, Kräuter
-   2x Geflügel, Kräuter, ohne Zwiebeln
+   3x Kalb, Soße: Kräuter + Knoblauch
+   2x Geflügel, Soße: Kräuter
+   2x Geflügel, Soße: Kräuter, ohne Zwiebeln
    1x Geflügel, ohne Soße, „bitte halbieren“
-   1x Kalb, Chili, ohne Tomaten, extra scharf
+   1x Kalb, Soße: Chili, ohne Tomaten, extra scharf
 7x Nr. 6 Döner Box
-   3x Geflügel, Kräuter, mit Pommes
-   2x Kalb, Spezial + Chili, mit Pommes
-   1x Geflügel, Knoblauch, mit Salat, ohne Gurke
+   3x Geflügel, Soße: Kräuter, mit Pommes
+   2x Kalb, Soße: Spezial + Chili, mit Pommes
+   1x Geflügel, Soße: Knoblauch, mit Salat, ohne Gurke
    1x Kalb, ohne Soße, mit Pommes
 
 PIZZA

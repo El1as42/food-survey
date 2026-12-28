@@ -4,7 +4,7 @@ import { noteKey, priceOf, tidy, type Item } from './order.ts';
 
 export interface Variant {
   count: number;
-  /** "Kalb, Kräuter + Knoblauch", or empty when nothing was changed. */
+  /** "Kalb, Soße: Kräuter + Knoblauch", or empty when nothing was changed. */
   label: string;
   /** One item of this kind in its fixed form. */
   item: Item;
@@ -43,7 +43,7 @@ export function describe(item: Item): string {
   const c = item.choices;
   const parts: string[] = [];
   if (c.fleisch?.length) parts.push(c.fleisch.join(' + '));
-  if (c.sosse) parts.push(c.sosse.length ? c.sosse.join(' + ') : GROUPS.sosse.none_label!);
+  if (c.sosse) parts.push(c.sosse.length ? `${GROUPS.sosse.label}: ${c.sosse.join(' + ')}` : GROUPS.sosse.none_label!);
   for (const id of SIDES) if (c[id]?.length) parts.push(`mit ${c[id].join(' + ')}`);
   if (c.ueberbacken?.length) parts.push(GROUPS.ueberbacken.label);
   if (c.wunsch_belag?.length) parts.push(`mit ${c.wunsch_belag.join(' + ')}`);
