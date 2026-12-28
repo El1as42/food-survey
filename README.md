@@ -3,7 +3,7 @@
 Guests pick their food on their phone, the organiser gets one merged order to read out or send to the restaurant. One Cloudflare Worker serves the pages and the API, a D1 database holds people, orders and settings.
 
 * `/` is for the guests. One link for everybody, they type their name and the browser remembers them for 60 days
-* `/#CODE` is somebody's own link, for coming back on another phone. The organiser finds it under "Mehr" next to the name
+* `/#CODE` is somebody's own link, for coming back in another browser. Guests see the code after ordering and can type it on the first page, the organiser finds the link under "Mehr" next to the name
 * `/orga` is for the organiser
 
 ## Run it on your machine

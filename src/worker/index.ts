@@ -12,7 +12,7 @@ const json = (data: unknown, status = 200, headers: Record<string, string> = {})
   Response.json(data, { status, headers: { 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff', ...headers } });
 const fail = (status: number, error: string, reason?: ApiError['reason']): Response => json({ error, reason } satisfies ApiError, status);
 
-const WRONG_CODE = 'Den Code kenne ich nicht. Schau nochmal in WhatsApp nach.';
+const WRONG_CODE = 'Den Code kenne ich nicht. Schau nochmal genau hin oder schreib mir kurz.';
 const WAIT = 'Das waren zu viele falsche Codes. Warte kurz und versuch es dann nochmal.';
 const CLOSED = 'Die Bestellung ist schon raus. Hier geht leider nichts mehr.';
 const LATE = 'Die Zeit ist um. Hier geht leider nichts mehr.';
@@ -62,7 +62,7 @@ async function guestState(env: Env, p: GuestRow, guests: GuestRow[]): Promise<Gu
   ]);
   const items = o ? readItems(o.items) : null;
   return {
-    ...evening(s), id: p.id, name: p.name,
+    ...evening(s), id: p.id, name: p.name, code: p.code,
     order: o && items ? { eating: o.eating === 1, items } : null,
     rev: o?.rev ?? 0,
     mine: guests.map((g) => ({ id: g.id, name: g.name })).sort((a, b) => a.id - b.id),
@@ -97,7 +97,7 @@ async function join(req: Request, env: Env, body: Body): Promise<Response> {
     return p ? welcome(req, env, p, guests) : fail(422, 'Die Liste ist voll. Schreib mir kurz, dann finden wir was.', 'invalid');
   } catch (e) {
     if (!isUnique(e, 'people.name_key')) throw e;
-    return fail(422, `${name} gibt es schon. Schreib noch deinen Nachnamen dazu. Oder warst du das selbst? Dann sag mir kurz Bescheid, ich schicke dir deinen Link.`, 'invalid');
+    return fail(422, `${name} gibt es schon. Bist du das? Dann gib deinen Code ein. Bist du jemand anders? Dann schreib deinen Nachnamen dazu, damit legst du eine neue Bestellung an.`, 'taken');
   }
 }
 

@@ -69,8 +69,10 @@ const open = async (c: BrowserContext, path: string): Promise<Page> => {
 
 /** No semicolons and no dashes in anything people see or hear. */
 const FORBIDDEN = /[;\u002d\u00ad\u2010-\u2015\u2212]/;
+// On the real page the organiser's own title may have a dash.
+const title = live ? (await (await fetch(`${base}/api/me`)).json() as { evening: { title: string } }).evening.title : '';
 function clean(text: string, where: string): void {
-  for (const line of text.split('\n')) if (FORBIDDEN.test(line.replace(START, ''))) problems.push(`Dash or semicolon (${where}): ${line}`);
+  for (const line of text.split('\n')) if (FORBIDDEN.test(line.replace(START, '').replace(title, ''))) problems.push(`Dash or semicolon (${where}): ${line}`);
 }
 let step = 0, shooting = false;
 async function look(p: Page, name: string, full = false): Promise<void> {
@@ -204,13 +206,17 @@ try {
   p = await open(other, '/');
   await p.locator('#name').fill(A.toUpperCase());
   await button(p, 'Los').click();
-  await sees(p, 'gibt es schon. Schreib noch deinen Nachnamen dazu.');
+  await sees(p, 'gibt es schon. Bist du das? Dann gib deinen Code ein.');
+  assert.equal(await button(p, 'Code eingeben').count(), 1);
   await look(p, 'name-taken');
-  await button(p, 'Ich habe einen Code').click();
+  await button(p, 'Code eingeben').click();
+  await button(p, 'Ich bin neu hier').click();
+  await p.locator('#name').waitFor();
+  await button(p, 'Code eingeben').click();
   await look(p, 'code');
   await p.locator('#code').fill('AAAAAA');
   await button(p, 'Los').click();
-  await sees(p, 'Den Code kenne ich nicht. Schau nochmal in WhatsApp nach.');
+  await sees(p, 'Den Code kenne ich nicht. Schau nochmal genau hin');
   await look(p, 'wrong-code');
   const spoken = codes.get(A)!.toLowerCase();
   await p.locator('#code').fill(` ${spoken.slice(0, 3)} ${spoken.slice(3)} `);
@@ -323,6 +329,13 @@ try {
   await button(p, 'Abschicken').click();
   await sees(p, 'Ist notiert.');
   await sees(p, 'Kalb, Kräuter + Knoblauch, ohne Zwiebeln, „<img src=x onerror=alert(1)>“');
+  assert.equal(await p.locator('.share .big').innerText(), codes.get(A));
+  if (engine === 'chromium') {
+    await button(p, 'Code kopieren').click();
+    await sees(p, 'Kopiert');
+    assert.equal(await p.evaluate(() => navigator.clipboard.readText()), codes.get(A));
+    await button(p, 'Code kopieren').waitFor();
+  }
   await look(p, 'done');
   await p.reload();
   await sees(p, 'Ist notiert.');

@@ -15,6 +15,8 @@ export interface Evening {
 export interface GuestState extends Evening {
   id: number;
   name: string;
+  /** Their own code, to write down for another browser. */
+  code: string;
   order: { eating: boolean; items: Item[] } | null;
   /** 0 as long as nothing has been saved. */
   rev: number;
@@ -43,7 +45,7 @@ export interface OrgaState extends Evening {
 
 export interface ApiError {
   error: string;
-  reason?: 'login' | 'closed' | 'wait' | 'invalid' | 'other';
+  reason?: 'login' | 'closed' | 'wait' | 'invalid' | 'other' | 'taken';
   /** Comes with 'login', so the first page can show what this is about. */
   evening?: Evening;
 }

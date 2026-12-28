@@ -263,11 +263,27 @@ describe('joining with a name', () => {
     const first = await join('Anna');
     await first.phone.ask('PUT', 'order', { items: [FRIES] });
     const second = await join('ANNA');
-    expect([second.r.status, second.r.data.error]).toEqual([422, expect.stringContaining('ANNA gibt es schon. Schreib noch deinen Nachnamen dazu.')]);
+    expect([second.r.status, second.r.data.error]).toEqual([422, expect.stringContaining('ANNA gibt es schon. Bist du das? Dann gib deinen Code ein.')]);
+    expect(second.r.data.reason).toBe('taken');
+    // With the last name it is a new entry, not a way into the first one.
+    const other = await join('Anna Muster');
+    expect(other.r.data).toMatchObject({ name: 'Anna Muster', order: null });
+    expect(other.r.data.id).not.toBe(first.r.data.id);
     // Also not while the first one is still choosing.
     await join('Ben');
     expect((await join('ben')).r.status).toBe(422);
-    expect(await count()).toBe(2);
+    expect(await count()).toBe(3);
+  });
+  it('tells everybody their own code, which leads back from another browser', async () => {
+    const { phone, r } = await join('Anna');
+    await phone.ask('PUT', 'order', { items: [FRIES] });
+    const again = await new Phone().ask('POST', 'login', { code: r.data.code });
+    expect(again.data).toMatchObject({ id: r.data.id, code: r.data.code, order: { items: [{ nr: 170 }] } });
+    // The code of a second name only shows up while that name is active.
+    const oma = (await phone.ask('POST', 'join', { name: 'Oma' })).data;
+    expect(oma.code).not.toBe(r.data.code);
+    expect(JSON.stringify(oma)).not.toContain(r.data.code);
+    expect(JSON.stringify((await new Phone().ask('GET', 'me')).data)).not.toContain(r.data.code);
   });
   it('hands over a name the organiser has written down, but only once', async () => {
     await orga.ask('POST', 'orga/people', { names: ['Carla'] });

@@ -9,7 +9,7 @@ import { euro } from '../shared/money.ts';
 import { basePrice, checkItem, NOTE_MAX, overLimit, priceOf, totalOf, YES, type Item } from '../shared/order.ts';
 import { START } from '../shared/texts.ts';
 import { CONTRADICTS, wishesFor } from '../shared/wishes.ts';
-import { h, icon, type Child } from './dom.ts';
+import { copyButton, h, icon, type Child } from './dom.ts';
 import { ask, cleanAddress, codeFromAddress } from './net.ts';
 import { haystack, matches } from './search.ts';
 
@@ -115,6 +115,8 @@ sheet.addEventListener('click', (e) => { if (e.target === sheet) closeSheet(); }
 
 // ------------------------------------------------------------------ login
 
+const BACK = 'Zurück zu deiner Bestellung';
+
 /** The first page of the shared link, and the same again for the next name in this browser. */
 function showJoin(now?: Evening, another = false): void {
   if (sheet.open) closeSheet();
@@ -123,6 +125,10 @@ function showJoin(now?: Evening, another = false): void {
   const message = h('p', { class: 'error', id: 'name-error', role: 'alert' });
   const button = h('button', { class: 'main', type: 'submit' }, 'Los');
   const shut = now && !now.open;
+  const toCode = (): HTMLElement => h('button', { class: 'second', type: 'button', onclick: () => { showLogin(); scrollTo(0, 0); } }, 'Code eingeben');
+  // Two ways in: a name makes a new order, a code leads back to one that exists.
+  const back = !another && h('div', { class: 'back' }, h('p', {}, h('b', {}, 'Schon bestellt?'), ' Mit deinem Code kommst du wieder an deine Bestellung.'), toCode());
+  const choice = h('div', {});
   app.replaceChildren(h('main', { class: 'login' },
     h('img', { src: '/icon.svg', alt: '', width: 240, height: 200 }),
     now && h('p', { class: 'which' }, now.title),
@@ -137,19 +143,23 @@ function showJoin(now?: Evening, another = false): void {
             button.disabled = true;
             const r = await ask<GuestState>('POST', 'join', { name: input.value });
             button.disabled = false;
-            if (r.ok) { enter(r.data); scrollTo(0, 0); } else message.textContent = r.error;
+            if (r.ok) { enter(r.data); scrollTo(0, 0); return; }
+            message.textContent = r.error;
+            // Right where the question "is that you?" is asked, instead of further down.
+            const taken = r.reason === 'taken';
+            choice.replaceChildren(...(taken ? [toCode()] : []));
+            if (back) back.hidden = taken;
           },
-        }, h('label', { for: 'name' }, another ? 'Name' : 'Wie heißt du?'), input, message, button),
+        }, h('label', { for: 'name' }, another ? 'Name' : 'Neu hier? Wie heißt du?'), input, message, choice, button),
         now?.closesAt && h('p', { class: 'quiet' }, `Bestellen geht bis ${deadlineText(now.closesAt)}.`),
       ],
-    another ? h('button', { class: 'link', type: 'button', onclick: () => enter(me) }, 'Doch nicht')
-      : h('button', { class: 'link', type: 'button', onclick: () => showLogin() }, 'Ich habe einen Code')));
+    another ? h('button', { class: 'link', type: 'button', onclick: () => enter(me) }, 'Doch nicht') : back));
 }
 
-/** For the personal link or its code, when somebody comes back on another phone. */
+/** For the personal link or its code, when somebody comes back in another browser. */
 function showLogin(error = '', code = ''): void {
   if (sheet.open) closeSheet();
-  document.title = START;
+  document.title = BACK;
   const input = h('input', {
     id: 'code', name: 'code', autocomplete: 'off', autocapitalize: 'characters', spellcheck: 'false', enterkeyhint: 'go',
     maxlength: 20, value: code, 'aria-describedby': 'code-error',
@@ -157,7 +167,7 @@ function showLogin(error = '', code = ''): void {
   const message = h('p', { class: 'error', id: 'code-error', role: 'alert' }, error);
   app.replaceChildren(h('main', { class: 'login' },
     h('img', { src: '/icon.svg', alt: '', width: 240, height: 200 }),
-    h('h1', {}, START),
+    h('h1', {}, BACK),
     h('form', {
       onsubmit: async (e: Event) => {
         e.preventDefault();
@@ -167,7 +177,8 @@ function showLogin(error = '', code = ''): void {
     },
     h('label', { for: 'code' }, 'Dein Code'), input, message,
     h('button', { class: 'main', type: 'submit' }, 'Los')),
-    h('button', { class: 'link', type: 'button', onclick: () => { cleanAddress(); void start(); } }, 'Ich habe keinen Code')));
+    h('p', { class: 'quiet' }, 'Der Code stand nach dem Bestellen auf der Seite. Findest du ihn nicht mehr, schreib mir kurz.'),
+    h('button', { class: 'link', type: 'button', onclick: () => { cleanAddress(); void start(); } }, me ? 'Doch nicht' : 'Ich bin neu hier')));
 }
 
 async function login(code: string): Promise<void> {
@@ -258,6 +269,12 @@ function itemRow(item: Item, ...more: Child[]): HTMLElement {
 
 const sumRow = (list: Item[]): HTMLElement => h('p', { class: 'sum' }, h('span', {}, 'Zusammen'), h('b', {}, euro(totalOf(list))));
 
+/** Without the cookie, the code is the only way back. So everybody gets to see it once they have ordered. */
+const codeBox = (): Child => me.code && h('div', { class: 'share' },
+  h('p', {}, me.mine.length > 1 ? `Code für ${me.name}` : 'Dein Code'),
+  h('div', { class: 'row' }, h('b', { class: 'big' }, me.code), copyButton('Code kopieren', () => me.code)),
+  h('p', { class: 'help' }, 'Schreib ihn dir auf oder mach einen Screenshot. Damit kommst du auch auf einem anderen Handy oder in einem anderen Browser wieder an diese Bestellung.'));
+
 function showDone(): void {
   const order = me.order!;
   app.replaceChildren(
@@ -267,6 +284,7 @@ function showDone(): void {
         : (me.closesAt ? `Falls du doch Hunger kriegst, geht das noch bis ${deadlineText(me.closesAt)}.` : 'Falls du doch Hunger kriegst, such dir einfach was aus.'))),
     h('main', { class: 'wrap done' },
       order.eating && [h('h2', {}, `Das hast du bestellt, ${me.name}:`), h('ul', { class: 'items' }, order.items.map((i) => itemRow(i))), sumRow(order.items)],
+      codeBox(),
       h('button', { class: 'main', type: 'button', onclick: () => { choosing = true; keep(); render(); scrollTo(0, 0); } }, order.eating ? 'Ändern' : 'Doch was essen'),
       order.eating && h('button', { class: 'link', type: 'button', onclick: askNotEating }, 'Ich esse doch nicht mit'),
       me.mine.length < LIMITS.names && h('button', { class: 'second more', type: 'button', onclick: () => { showJoin(me, true); scrollTo(0, 0); } }, 'Für noch jemanden bestellen')));

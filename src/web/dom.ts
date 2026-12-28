@@ -38,3 +38,28 @@ export function icon(name: keyof typeof ICONS): SVGSVGElement {
   svg.append(path);
   return svg;
 }
+
+async function copy(text: string): Promise<boolean> {
+  try {
+    await navigator.clipboard.writeText(text);
+    return true;
+  } catch {
+    const area = h('textarea', { value: text, readonly: true });
+    document.body.append(area);
+    area.select();
+    const done = document.execCommand('copy');
+    area.remove();
+    return done;
+  }
+}
+
+export function copyButton(label: string, text: () => string, kind = 'small'): HTMLElement {
+  const button = h('button', {
+    class: kind, type: 'button',
+    onclick: async () => {
+      button.textContent = (await copy(text())) ? 'Kopiert' : 'Hat nicht geklappt';
+      setTimeout(() => { button.textContent = label; }, 1800);
+    },
+  }, label);
+  return button;
+}

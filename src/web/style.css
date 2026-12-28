@@ -144,12 +144,16 @@ small { font-size: 14px; font-weight: 400; color: var(--quiet); }
 .done .more { margin-top: 18px; }
 
 /* login */
-.login { max-width: 380px; margin: 0 auto; padding: 9vh 20px 40px; }
-.login img { display: block; width: 190px; height: auto; margin: 0 auto 18px; }
+.login { max-width: 380px; margin: 0 auto; padding: 4vh 20px 32px; }
+.login img { display: block; width: 140px; height: auto; margin: 0 auto 12px; }
 .login .which { text-align: center; font-weight: 500; margin-bottom: 4px; }
 .login input.plain { padding: 0 14px; text-align: left; font-size: 20px; font-weight: 500; letter-spacing: 0; text-transform: none; }
 .login .link { display: block; margin: 14px auto 0; }
-.login h1 { font-size: min(30px, 8.2vw); line-height: 1.15; font-weight: 700; text-align: center; margin-bottom: 26px; }
+.login .second { margin-bottom: 12px; }
+.login .back { margin-top: 18px; padding-top: 16px; border-top: 1px solid var(--line); }
+.login .back[hidden] { display: none; }
+.login .back p { margin-bottom: 12px; }
+.login h1 { font-size: min(30px, 8.2vw); line-height: 1.15; font-weight: 700; text-align: center; margin-bottom: 20px; }
 .login label { font-weight: 500; }
 .login input { width: 100%; height: 60px; margin: 6px 0 12px; border: 2px solid var(--brown); border-radius: 12px; text-align: center; font-size: 28px; font-weight: 600; letter-spacing: 6px; text-transform: uppercase; background: #fff; }
 .login .error { margin-bottom: 12px; }
@@ -239,6 +243,9 @@ fieldset .error { padding-bottom: 8px; }
 .about { margin: 2px 0 8px; font-size: 15px; color: #f1e4d6; }
 .share { margin-bottom: 14px; padding: 14px; border-radius: 12px; background: var(--tile); }
 .share .row { margin-top: 10px; }
+.share .big { font-size: 28px; letter-spacing: 4px; margin-right: 8px; }
+.done .share { margin: 14px 0; }
+.done .share .row { margin: 2px 0 8px; align-items: center; }
 .help { margin-top: 4px; font-size: 14.5px; color: var(--quiet); }
 .views { display: flex; gap: 2px; margin: 10px -8px 0; }
 .views button { min-height: 48px; padding: 0 12px; border-radius: 10px 10px 0 0; font-weight: 500; color: #fff; }

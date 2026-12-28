@@ -4,7 +4,7 @@ import { deadlineText, fromInput, toInput } from '../shared/deadline.ts';
 import { LIMITS, tooManyPeople } from '../shared/limits.ts';
 import { euro } from '../shared/money.ts';
 import { groupText, inviteText, whatsappLink } from '../shared/texts.ts';
-import { h, icon, type Child } from './dom.ts';
+import { copyButton, h, icon, type Child } from './dom.ts';
 import { ask, cleanAddress, codeFromAddress, type Answer } from './net.ts';
 
 const app = document.getElementById('app')!;
@@ -101,33 +101,6 @@ const askCode = (p: Person): void =>
 const askRemove = (p: Person): void =>
   dialog(`${p.name} rausnehmen?`, [h('p', {}, p.status === 'order' ? 'Die Bestellung ist dann auch weg.' : 'Der Link geht dann nicht mehr.')], 'Rausnehmen',
     () => ask('DELETE', `orga/people/${p.id}`));
-
-// ------------------------------------------------------------------ copy
-
-async function copy(text: string): Promise<boolean> {
-  try {
-    await navigator.clipboard.writeText(text);
-    return true;
-  } catch {
-    const area = h('textarea', { value: text, readonly: true });
-    document.body.append(area);
-    area.select();
-    const done = document.execCommand('copy');
-    area.remove();
-    return done;
-  }
-}
-
-function copyButton(label: string, text: () => string, kind = 'small'): HTMLElement {
-  const button = h('button', {
-    class: kind, type: 'button',
-    onclick: async () => {
-      button.textContent = (await copy(text())) ? 'Kopiert' : 'Hat nicht geklappt';
-      setTimeout(() => { button.textContent = label; }, 1800);
-    },
-  }, label);
-  return button;
-}
 
 // ------------------------------------------------------------------ views
 
