@@ -14,15 +14,12 @@ describe('the example for the organiser', () => {
     expect(exampleText(mergeOrder(EXAMPLE))).toBe(`BEISPIEL, KEINE ECHTE BESTELLUNG
 
 DÖNER
-4x Nr. 3 Döner
+3x Nr. 3 Döner
    2x Kalb, Soße: Kräuter + Knoblauch
    1x Geflügel, ohne Soße, „bitte halbieren“
-   1x Geflügel, Soße: Kräuter, ohne Zwiebeln
-9x Nr. 4 Döner mit Hirtenkäse
+6x Nr. 4 Döner mit Hirtenkäse
    3x Kalb, Soße: Kräuter + Knoblauch
-   2x Geflügel, Soße: Kräuter
    2x Geflügel, Soße: Kräuter, ohne Eisbergsalat
-   1x Geflügel, Soße: Knoblauch + Spezial
    1x Kalb, Soße: Chili, ohne Tomaten, extra scharf
 3x Nr. 6 Döner Box
    2x Geflügel, Soße: Kräuter, mit Pommes
@@ -31,9 +28,14 @@ DÖNER
 PIZZA
 1x Nr. 72 Pizza Salami, groß
 
+VEGETARISCH
+2x Nr. 131 Falafel Döner, Soße: Kräuter
+1x Nr. 132 Halloumi Döner vegetarisch, Soße: Kräuter + Knoblauch, ohne Zwiebeln
+1x Nr. 133 Falafel Halloumi Döner, Soße: Knoblauch + Spezial
+
 FAST FOOD
 2x Nr. 170 Pommes, groß
 
-19 Teile, zusammen 140,50 €`);
+19 Teile, zusammen 137,00 €`);
   });
 });

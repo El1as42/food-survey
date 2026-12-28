@@ -514,7 +514,7 @@ try {
   await boxes.first().click();
   assert.equal(await orga.evaluate(() => localStorage.getItem('abgehakt')), '[]');
   await button(orga, 'Beispiel ansehen').click();
-  await sees(orga, '9x');
+  await sees(orga, '6x');
   await look(orga, 'orga-example', true);
   assert.equal(await boxes.count(), 12);
   await orga.locator('.merged label', { hasText: 'bitte halbieren' }).click();
@@ -525,7 +525,7 @@ try {
   if (engine === 'chromium') {
     await button(orga, 'Text kopieren').click();
     await sees(orga, 'Kopiert');
-    assert((await orga.evaluate(() => navigator.clipboard.readText())).startsWith('BEISPIEL, KEINE ECHTE BESTELLUNG\n\nDÖNER\n4x Nr. 3 Döner\n'));
+    assert((await orga.evaluate(() => navigator.clipboard.readText())).startsWith('BEISPIEL, KEINE ECHTE BESTELLUNG\n\nDÖNER\n3x Nr. 3 Döner\n'));
   }
   await orga.emulateMedia({ media: 'print' });
   await sees(orga, 'Beispiel, keine echte Bestellung');
