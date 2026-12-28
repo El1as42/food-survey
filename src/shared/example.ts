@@ -10,7 +10,7 @@ const doener = (nr: 3 | 4, meat: string, sauces: string[], rest: Rest = {}): Ite
   ({ nr, size: null, choices: { fleisch: [meat], sosse: sauces }, wishes: [], note: '', ...rest });
 const box = (side: string, meat: string, sauces: string[], rest: Rest = {}): Item =>
   ({ nr: 6, size: null, choices: { beilage_box: [side], fleisch: [meat], sosse: sauces }, wishes: [], note: '', ...rest });
-const veggie = (nr: 131 | 132 | 133, sauces: string[], rest: Rest = {}): Item =>
+const veggie = (nr: 131 | 132, sauces: string[], rest: Rest = {}): Item =>
   ({ nr, size: null, choices: { sosse: sauces }, wishes: [], note: '', ...rest });
 const plain = (nr: number, size: Size): Item => ({ nr, size, choices: {}, wishes: [], note: '' });
 
@@ -22,13 +22,13 @@ export const EXAMPLE: Item[] = [
   doener(4, 'Kalb', ['Kräuter', 'Knoblauch']),
   doener(4, 'Kalb', ['Kräuter', 'Knoblauch']),
   doener(4, 'Kalb', ['Kräuter', 'Knoblauch']),
-  doener(4, 'Geflügel', ['Kräuter'], { wishes: ['ohne Eisbergsalat'] }),
-  doener(4, 'Geflügel', ['Kräuter'], { wishes: ['ohne Eisbergsalat'] }),
   doener(4, 'Kalb', ['Chili'], { wishes: ['ohne Tomaten', 'extra scharf'] }),
   veggie(131, ['Kräuter']),
   veggie(131, ['Kräuter']),
+  veggie(131, ['Kräuter'], { wishes: ['ohne Eisbergsalat'] }),
+  veggie(131, ['Kräuter'], { wishes: ['ohne Eisbergsalat'] }),
   veggie(132, ['Kräuter', 'Knoblauch'], { wishes: ['ohne Zwiebeln'] }),
-  veggie(133, ['Knoblauch', 'Spezial']),
+  veggie(132, ['Kräuter', 'Knoblauch'], { wishes: ['ohne Zwiebeln'] }),
   box('Pommes', 'Geflügel', ['Kräuter']),
   box('Pommes', 'Geflügel', ['Kräuter']),
   box('Salat', 'Kalb', ['Knoblauch'], { wishes: ['ohne Gurke'] }),

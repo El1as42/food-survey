@@ -514,9 +514,9 @@ try {
   await boxes.first().click();
   assert.equal(await orga.evaluate(() => localStorage.getItem('abgehakt')), '[]');
   await button(orga, 'Beispiel ansehen').click();
-  await sees(orga, '6x');
+  await sees(orga, '4x');
   await look(orga, 'orga-example', true);
-  assert.equal(await boxes.count(), 12);
+  assert.equal(await boxes.count(), 11);
   await orga.locator('.merged label', { hasText: 'bitte halbieren' }).click();
   await orga.locator('.merged label', { hasText: 'Pizza Salami' }).click();
   assert.equal(await orga.locator('.merged .ticked').count(), 2);
