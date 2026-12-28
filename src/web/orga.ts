@@ -140,7 +140,7 @@ function peopleView(): Child {
       h('p', {}, h('b', {}, 'Link für alle'), ' Jeder trägt sich damit selbst ein.'),
       h('div', { class: 'row' },
         h('a', { class: 'small fill', href: whatsappLink(all), target: '_blank', rel: 'noopener noreferrer' }, 'WhatsApp'),
-        copyButton('Kopieren', () => all))),
+        copyButton('Link kopieren', () => location.origin))),
     h('div', { class: 'row' },
       h('button', { class: 'small', type: 'button', onclick: askNames }, 'Leute dazuschreiben'),
       h('button', { class: 'small', type: 'button', onclick: askTexts }, 'Titel und Frist')),
@@ -162,7 +162,7 @@ function more(p: Person): void {
       h('p', {}, `Mit dem eigenen Link kommt ${p.name} auch auf einem anderen Handy wieder an die Bestellung.`), h('p', { class: 'code' }, `Code ${p.code}`),
       h('div', { class: 'row' },
         h('a', { class: 'small fill', href: whatsappLink(text), target: '_blank', rel: 'noopener noreferrer' }, 'WhatsApp'),
-        copyButton('Kopieren', () => text)),
+        copyButton('Link kopieren', () => `${location.origin}/#${p.code}`)),
       h('div', { class: 'row rest' }, go('Umbenennen', askRename), go('Neuer Code', askCode), go('Rausnehmen', askRemove))));
   box.showModal();
 }

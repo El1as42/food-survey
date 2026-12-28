@@ -154,6 +154,11 @@ try {
   assert(shared.startsWith(`Hi zusammen, sucht euch hier euer Essen aus:\n${base}`), shared);
   if (!live) assert(shared.endsWith(`\nBestellen geht bis ${until}.`), shared);
   clean(shared.replace(base, ''), 'WhatsApp group');
+  if (engine === 'chromium') {
+    await orga.locator('.share').getByRole('button', { name: 'Link kopieren' }).click();
+    await sees(orga, 'Kopiert');
+    assert.equal(await orga.evaluate(() => navigator.clipboard.readText()), base);
+  }
   await look(orga, 'orga-people');
   say('one link for everybody, deadline and expected number');
 
@@ -177,12 +182,19 @@ try {
   const link = async (name: string): Promise<string> => {
     await orga!.locator('.people > li').filter({ has: orga!.getByText(name, { exact: true }) }).getByRole('button').click();
     const href: string = (await orga!.locator('.sheet a').getAttribute('href'))!;
+    let copied = '';
+    if (engine === 'chromium') {
+      await orga!.locator('.sheet').getByRole('button', { name: 'Link kopieren' }).click();
+      await orga!.locator('.sheet').getByText('Kopiert').waitFor();
+      copied = await orga!.evaluate(() => navigator.clipboard.readText());
+    }
     await orga!.locator('.x').click();
     assert(href.startsWith('https://wa.me/?text=') && href.includes('%23') && !href.includes('#'), href);
     const text = new URL(href).searchParams.get('text')!;
     const code = /\/#([A-Z0-9]{6})\n/.exec(text)![1]!;
     assert.equal(text, `Hi ${name}, hier kannst du dir dein Essen aussuchen:\n${base}/#${code}\nFalls der Link nicht geht, gib auf der Seite den Code ${code} ein.`);
     clean(text.replace(base, ''), 'WhatsApp');
+    if (engine === 'chromium') assert.equal(copied, `${base}/#${code}`);
     return code;
   };
   codes.set(A, await link(A));
