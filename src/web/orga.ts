@@ -1,5 +1,5 @@
 import type { OrgaState, Person, Status } from '../shared/api.ts';
-import { describe, details, headline, mergeOrder, orderText, summary, titleOf, type MergedOrder } from '../shared/merge.ts';
+import { describe, details, headline, mergeOrder, orderText, summary, titleOf, variantKey, type MergedOrder, type Variant } from '../shared/merge.ts';
 import { deadlineText, fromInput, toInput } from '../shared/deadline.ts';
 import { EXAMPLE, EXAMPLE_TITLE, exampleText } from '../shared/example.ts';
 import { LIMITS, tooManyPeople } from '../shared/limits.ts';
@@ -173,15 +173,43 @@ function orderView(): Child {
   ];
 }
 
-/** What the restaurant gets, on the screen and on paper. */
-const sheetFor = (m: MergedOrder, title: string): HTMLElement =>
-  h('div', { class: 'merged' },
+const TICKS = 'abgehakt';
+/** The count belongs to it: one more Döner of a kind that is already ticked has to be noticed. */
+const tickKey = (v: Variant): string => `${v.count} ${variantKey(v.item)}`;
+
+function savedTicks(): Set<string> {
+  try { return new Set(JSON.parse(localStorage.getItem(TICKS) ?? '[]') as string[]); } catch { return new Set(); }
+}
+
+/** What the restaurant gets, on the screen and on paper. Every line that is made in the kitchen has a box to tick. */
+function sheetFor(m: MergedOrder, title: string): HTMLElement {
+  const real = title !== EXAMPLE_TITLE;
+  const there = new Set(m.sections.flatMap((s) => s.lines.flatMap((l) => l.variants.map(tickKey))));
+  const ticks = real ? savedTicks() : new Set<string>();
+  const row = (v: Variant, kind: string, text: string): HTMLElement => {
+    const key = tickKey(v);
+    const el = h('label', { class: `${kind} ${ticks.has(key) ? 'ticked' : ''}` }, h('span', { class: 'n' }, `${v.count}x`), h('span', { class: 'text' }, text),
+      h('input', {
+        type: 'checkbox', checked: ticks.has(key),
+        onchange: (e: Event) => {
+          const on = (e.target as HTMLInputElement).checked;
+          el.classList.toggle('ticked', on);
+          if (on) ticks.add(key); else ticks.delete(key);
+          if (real) try { localStorage.setItem(TICKS, JSON.stringify([...ticks].filter((k) => there.has(k)))); } catch { /* Then they last until the next reload. */ }
+        },
+      }));
+    return el;
+  };
+  return h('div', { class: 'merged' },
     h('h1', { class: 'printtitle' }, title),
-    m.sections.map((s) => h('section', {}, h('h2', {}, s.title), s.lines.map((l) =>
-      h('div', { class: 'line' },
-        h('p', {}, h('span', { class: 'n' }, `${l.count}x`), h('span', {}, headline(l))),
-        details(l).map((v) => h('p', { class: 'part' }, h('span', { class: 'n' }, `${v.count}x`), h('span', {}, v.label))))))),
+    m.sections.map((s) => h('section', {}, h('h2', {}, s.title), s.lines.map((l) => {
+      const parts = details(l);
+      return h('div', { class: 'line' }, parts.length
+        ? [h('p', {}, h('span', { class: 'n' }, `${l.count}x`), h('span', {}, headline(l))), l.variants.map((v, i) => row(v, 'part', parts[i]!.label))]
+        : row(l.variants[0]!, '', headline(l)));
+    }))),
     h('p', { class: 'all' }, summary(m)));
+}
 
 function getsView(): Child {
   const eating = only('order'), none = only('none'), missing = only('missing');

@@ -487,9 +487,26 @@ try {
   await orga.emulateMedia({ media: 'print' });
   await look(orga, 'orga-print', true);
   await orga.emulateMedia({ media: 'screen' });
+  // ---- boxes to tick, remembered in this browser and always empty on paper
+  const boxes = orga.locator('.merged input');
+  await boxes.first().click();
+  await orga.reload();
+  await orga.locator('.views button').nth(1).click();
+  assert(await boxes.first().isChecked(), 'The tick should survive a reload');
+  await orga.emulateMedia({ media: 'print' });
+  assert.equal(await boxes.first().evaluate((e) => getComputedStyle(e).backgroundImage), 'none');
+  await orga.emulateMedia({ media: 'screen' });
+  await boxes.first().click();
+  assert.equal(await orga.evaluate(() => localStorage.getItem('abgehakt')), '[]');
   await button(orga, 'Beispiel ansehen').click();
   await sees(orga, '9x');
   await look(orga, 'orga-example', true);
+  assert.equal(await boxes.count(), 11);
+  await orga.locator('.merged label', { hasText: 'bitte halbieren' }).click();
+  await orga.locator('.merged label', { hasText: 'Pizza Salami' }).click();
+  assert.equal(await orga.locator('.merged .ticked').count(), 2);
+  assert.equal(await orga.evaluate(() => localStorage.getItem('abgehakt')), '[]');
+  await look(orga, 'orga-example-ticked', true);
   if (engine === 'chromium') {
     await button(orga, 'Text kopieren').click();
     await sees(orga, 'Kopiert');
