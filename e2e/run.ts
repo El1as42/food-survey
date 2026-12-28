@@ -62,7 +62,7 @@ const open = async (c: BrowserContext, path: string): Promise<Page> => {
   const p = await c.newPage();
   p.on('pageerror', (e) => problems.push(`Script error: ${e.message} ${(e.stack ?? '').split('\n').slice(1, 4).join(' ')}`));
   // Playwright adds a style of its own while it takes a screenshot, which the page rightly refuses.
-  p.on('console', (m) => { if (!shooting && /Content.Security|Refused/i.test(m.text())) problems.push(m.text()); });
+  p.on('console', (m) => { if (!shooting.has(p) && /Content.Security|Refused/i.test(m.text())) problems.push(m.text()); });
   p.on('dialog', (d) => { problems.push(`Unexpected dialog: ${d.message()}`); void d.dismiss(); });
   await p.goto(base + path);
   return p;
@@ -75,13 +75,14 @@ const title = live ? (await (await fetch(`${base}/api/me`)).json() as { evening:
 function clean(text: string, where: string): void {
   for (const line of text.split('\n')) if (FORBIDDEN.test(line.replace(START, '').replace(title, ''))) problems.push(`Dash or semicolon (${where}): ${line}`);
 }
-let step = 0, shooting = false;
+let step = 0;
+const shooting = new Set<Page>();
 async function look(p: Page, name: string, full = false): Promise<void> {
   await p.waitForTimeout(120);
-  shooting = true;
+  shooting.add(p);
   await p.screenshot({ path: `${out}/${String(++step).padStart(2, '0')}-${name}.png`, fullPage: full });
   await p.waitForTimeout(30);
-  shooting = false;
+  shooting.delete(p);
   const text = await p.evaluate(() => [
     document.title, document.body.innerText,
     ...[...document.querySelectorAll('[aria-label],[placeholder],[alt],[title]')].flatMap((e) => ['aria-label', 'placeholder', 'alt', 'title'].map((a) => e.getAttribute(a) ?? '')),
@@ -142,6 +143,83 @@ async function stuck(): Promise<void> {
   await c.close();
 }
 const waiting = stuck().catch((e: Error) => { problems.push(`Stuck: ${e.message}`); });
+
+/** Looking around in the menu saves nothing, so it runs on a phone of its own next to everything else. */
+async function browse(code: string): Promise<void> {
+  const c = await phone();
+  const p = await open(c, `/#${code}`);
+  await p.locator('.dish').first().waitFor();
+  // The limits are quiet: nothing on the page may give them away.
+  const quiet = await p.evaluate(() => document.body.innerText);
+  assert(!/höchstens|maximal|von 2|zwei Sachen|20 €|20,00/.test(quiet), 'The page mentions a limit');
+
+  await p.locator('.tabs button', { hasText: 'Salate' }).click();
+  await p.waitForTimeout(500);
+  assert(Math.abs((await p.locator('#salate').boundingBox())!.y - 57) < 3, 'Salate should be at the top');
+  assert.equal(await p.locator('.tabs .on').innerText(), 'Salate');
+  await p.locator('.dish[data-nr="85"]').scrollIntoViewIfNeeded();
+  await p.waitForTimeout(400);
+  assert.equal(await p.locator('.tabs .on').innerText(), 'Pizza');
+  await button(p, 'Suchen').click();
+  const found = async (q: string): Promise<number[]> => {
+    await p.locator('#search').fill(q);
+    return p.locator('.dish:visible').evaluateAll((l) => l.map((e) => Number((e as HTMLElement).dataset.nr)));
+  };
+  assert.deepEqual(await found('132'), [132]);
+  assert((await found('doner')).includes(3));
+  assert((await found('Pilze')).includes(71));
+  assert((await found('zwiebeln thunfisch')).length > 0);
+  assert.deepEqual(await found('sushi'), []);
+  await look(p, 'nothing-found');
+  await found('halloumi');
+  await look(p, 'search');
+  await found('');
+  await p.locator('.toggle').click();
+  const veggie = await p.locator('.dish:visible').evaluateAll((l) => l.map((e) => Number((e as HTMLElement).dataset.nr)));
+  assert(veggie.includes(132) && !veggie.includes(11) && !veggie.includes(20) && !veggie.includes(28));
+  await look(p, 'vegetarian');
+  await p.locator('.toggle').click();
+  say('categories, search and vegetarian filter');
+
+  // ---- from 3 to the vegetarian ones and back, without scrolling
+  const isOpen = (nr: number): Promise<void> => p.locator('.sheet[open] h2', { hasText: new RegExp(`^Nr\\. ${nr}\\D`) }).waitFor();
+  const ticked = (): Promise<string[]> => p.locator('.sheet .options .opt').filter({ has: p.locator('input:checked') }).allInnerTexts();
+  await dish(p, 4);
+  await opt(p, 'Kalb');
+  await opt(p, 'Kräuter');
+  await opt(p, 'ohne Zwiebeln');
+  await opt(p, 'ohne Eisbergsalat');
+  await look(p, 'with-meat');
+  await button(p, 'vegetarisch').click();
+  await isOpen(130);
+  assert.deepEqual(await ticked(), ['Kräuter', 'ohne Eisbergsalat', 'ohne Zwiebeln']);
+  await opt(p, 'Falafel \\+ Halloumi');
+  await isOpen(133);
+  await opt(p, 'Falafel 6,50');
+  await isOpen(131);
+  await look(p, 'vegetarian-side');
+  await button(p, 'mit Fleisch').click();
+  await isOpen(4);
+  assert.deepEqual(await ticked(), ['Kräuter', 'ohne Eisbergsalat', 'ohne Zwiebeln']);
+  await button(p, 'vegetarisch').click();
+  await isOpen(131);
+  await p.goBack();
+  await closed(p);
+  await dish(p, 141);
+  await button(p, 'mit Fleisch').click();
+  await isOpen(28);
+  assert(!(await p.locator('.sheet .opt', { hasText: 'ohne Fleisch' }).count()));
+  await take(p);
+  await sees(p, 'Welches Fleisch willst du?');
+  await p.goBack();
+  await closed(p);
+  await dish(p, 6);
+  assert(!(await p.locator('.sides').count()));
+  await p.goBack();
+  await closed(p);
+  say('switches between meat and vegetarian, back button closes the sheet');
+  await c.close();
+}
 
 let orga: Page | undefined;
 let mayClose = false, didClose = false;
@@ -279,75 +357,7 @@ try {
   await contact(p, 'menu');
   say('wrong code, typed code, link and reload');
 
-  // The limits are quiet: nothing on the page may give them away.
-  const quiet = await p.evaluate(() => document.body.innerText);
-  assert(!/höchstens|maximal|von 2|zwei Sachen|20 €|20,00/.test(quiet), 'The page mentions a limit');
-
-  await p.locator('.tabs button', { hasText: 'Salate' }).click();
-  await p.waitForTimeout(500);
-  assert(Math.abs((await p.locator('#salate').boundingBox())!.y - 57) < 3, 'Salate should be at the top');
-  assert.equal(await p.locator('.tabs .on').innerText(), 'Salate');
-  await p.locator('.dish[data-nr="85"]').scrollIntoViewIfNeeded();
-  await p.waitForTimeout(400);
-  assert.equal(await p.locator('.tabs .on').innerText(), 'Pizza');
-  await button(p, 'Suchen').click();
-  const found = async (q: string): Promise<number[]> => {
-    await p.locator('#search').fill(q);
-    return p.locator('.dish:visible').evaluateAll((l) => l.map((e) => Number((e as HTMLElement).dataset.nr)));
-  };
-  assert.deepEqual(await found('132'), [132]);
-  assert((await found('doner')).includes(3));
-  assert((await found('Pilze')).includes(71));
-  assert((await found('zwiebeln thunfisch')).length > 0);
-  assert.deepEqual(await found('sushi'), []);
-  await look(p, 'nothing-found');
-  await found('halloumi');
-  await look(p, 'search');
-  await found('');
-  await p.locator('.toggle').click();
-  const veggie = await p.locator('.dish:visible').evaluateAll((l) => l.map((e) => Number((e as HTMLElement).dataset.nr)));
-  assert(veggie.includes(132) && !veggie.includes(11) && !veggie.includes(20) && !veggie.includes(28));
-  await look(p, 'vegetarian');
-  await p.locator('.toggle').click();
-  say('categories, search and vegetarian filter');
-
-  // ---- from 3 to the vegetarian ones and back, without scrolling
-  const isOpen = (nr: number): Promise<void> => p.locator('.sheet[open] h2', { hasText: new RegExp(`^Nr\\. ${nr}\\D`) }).waitFor();
-  const ticked = (): Promise<string[]> => p.locator('.sheet .options .opt').filter({ has: p.locator('input:checked') }).allInnerTexts();
-  await dish(p, 4);
-  await opt(p, 'Kalb');
-  await opt(p, 'Kräuter');
-  await opt(p, 'ohne Zwiebeln');
-  await opt(p, 'ohne Eisbergsalat');
-  await look(p, 'with-meat');
-  await button(p, 'vegetarisch').click();
-  await isOpen(130);
-  assert.deepEqual(await ticked(), ['Kräuter', 'ohne Eisbergsalat', 'ohne Zwiebeln']);
-  await opt(p, 'Falafel \\+ Halloumi');
-  await isOpen(133);
-  await opt(p, 'Falafel 6,50');
-  await isOpen(131);
-  await look(p, 'vegetarian-side');
-  await button(p, 'mit Fleisch').click();
-  await isOpen(4);
-  assert.deepEqual(await ticked(), ['Kräuter', 'ohne Eisbergsalat', 'ohne Zwiebeln']);
-  await button(p, 'vegetarisch').click();
-  await isOpen(131);
-  await p.goBack();
-  await closed(p);
-  await dish(p, 141);
-  await button(p, 'mit Fleisch').click();
-  await isOpen(28);
-  assert(!(await p.locator('.sheet .opt', { hasText: 'ohne Fleisch' }).count()));
-  await take(p);
-  await sees(p, 'Welches Fleisch willst du?');
-  await p.goBack();
-  await closed(p);
-  await dish(p, 6);
-  assert(!(await p.locator('.sides').count()));
-  await p.goBack();
-  await closed(p);
-  say('switches between meat and vegetarian, back button closes the sheet');
+  const browsing = browse(codes.get(A)!).catch((e: Error) => { problems.push(`Looking around: ${e.message.split('\n').slice(0, 6).join('\n')}`); });
 
   // ---- half finished selection survives a reload
   await dish(p, 3);
@@ -483,6 +493,8 @@ try {
   await third.close();
   say('a name from the list is taken over');
 
+  // Closing the order would get in its way.
+  await browsing;
   // ---- close
   await orga.reload();
   await orga.locator('.views').waitFor();
@@ -538,6 +550,9 @@ try {
   const counts = await orga.locator('.merged .n').allTextContents();
   assert.equal(`${counts.reduce((sum, n) => sum + parseInt(n), 0)} Teile`, (await orga.locator('.merged .all').textContent())!.split(',')[0]);
   assert.equal(await boxes.count(), 11);
+  // A single dish starts at the edge, the kinds of a dish are indented.
+  const left = (which: string): Promise<number[]> => orga!.locator(`.merged ${which} .n`).evaluateAll((l) => l.map((e) => e.getBoundingClientRect().x));
+  assert(Math.min(...await left('.part')) - Math.max(...await left('label:not(.part)')) > 15, 'A dish looks like a kind of the one above it');
   await orga.locator('.merged label', { hasText: 'bitte halbieren' }).click();
   await orga.locator('.merged label', { hasText: 'Pizza Salami' }).click();
   assert.equal(await orga.locator('.merged .ticked').count(), 2);
@@ -579,9 +594,8 @@ try {
   say('nobody waits forever when something does not arrive');
 } catch (e) {
   problems.push(e instanceof Error ? e.message.split('\n').slice(0, 6).join('\n') : String(e));
-  shooting = true;
   let i = 0;
-  for (const c of browser.contexts()) for (const p of c.pages()) await p.screenshot({ path: `${out}/failed-${++i}.png` }).catch(() => {});
+  for (const c of browser.contexts()) for (const p of c.pages()) { shooting.add(p); await p.screenshot({ path: `${out}/failed-${++i}.png` }).catch(() => {}); }
 } finally {
   if (orga) {
     try {
