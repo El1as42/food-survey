@@ -75,13 +75,13 @@ describe('pictures', () => {
     expect(shown(dishByNr(142)!, { choices: { beilage_veggi: ['Halloumi'] } })).not.toContain('gemuese');
   });
 
-  it('leaves the salad out, but not what the card lists on its own', () => {
-    const list = DISHES.filter((d) => wishesFor(d).includes('ohne Salat'));
-    expect(list.length).toBe(47);
+  it('leaves out the lettuce and nothing else', () => {
+    const leaf = ['salat', 'eisbergsalat'], list = DISHES.filter((d) => wishesFor(d).includes('ohne Eisbergsalat'));
+    expect(list.length).toBe(48);
     for (const d of list) {
-      const has = ingredientsOf(d), s = shown(d, { wishes: ['ohne Salat'] });
-      expect([...s].filter((i) => ['salat', 'eisbergsalat'].includes(i)), String(d.nr)).toEqual([]);
-      for (const i of ['tomaten', 'gurke', 'zwiebeln', 'kraut'] as const) expect(s.has(i), `${d.nr} ${i}`).toBe(has.has(i));
+      const before = [...shown(d)], after = [...shown(d, { wishes: ['ohne Eisbergsalat'] })];
+      expect(before.some((i) => leaf.includes(i)), String(d.nr)).toBe(true);
+      expect(after.sort(), String(d.nr)).toEqual(before.filter((i) => !leaf.includes(i)).sort());
     }
   });
 

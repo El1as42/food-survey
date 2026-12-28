@@ -92,17 +92,23 @@ export function checkItem(input: unknown): Checked<Item> {
     }
   }
 
-  const tapped = input.wishes ?? [];
+  let tapped = input.wishes ?? [];
   if (input.note !== undefined && typeof input.note !== 'string') return bad('Das kenne ich nicht.');
   let note = tidy((input.note as string | undefined) ?? '');
   if ([...note].length > NOTE_MAX) return bad('Der Text ist zu lang. Fass dich etwas kürzer.');
   // Most dishes are ordered without any wish, then there is nothing to look up.
   const offered = note || !isStrings(tapped) || tapped.length ? wishesFor(dish) : [];
+  // Was offered for a few minutes. A page still open may send it, then it stays word for word.
+  if (isStrings(tapped) && tapped.includes('ohne Salat') && offered.includes('ohne Eisbergsalat')) {
+    tapped = tapped.filter((w) => w !== 'ohne Salat');
+    note = note ? `${note}, ohne Salat` : 'ohne Salat';
+  }
   if (!isStrings(tapped) || tapped.some((w) => !offered.includes(w))) return bad('Den Wunsch gibt es bei dem Gericht nicht.');
   // Somebody typed exactly what could have been tapped. That is the same wish.
   const typed = note ? offered.find((w) => noteKey(w) === noteKey(note)) : undefined;
   if (typed) note = '';
-  const wishes = offered.filter((w) => tapped.includes(w) || w === typed);
+  const picked = tapped;
+  const wishes = offered.filter((w) => picked.includes(w) || w === typed);
 
   const extras = [...(choices.extra_belag ?? []), ...(choices.wunsch_belag ?? [])];
   const clash = extras.find((x) => wishes.includes(CONTRADICTS[x] ?? ''));

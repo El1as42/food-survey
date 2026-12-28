@@ -60,7 +60,8 @@ export function doener(pic: Picture, fill: Filling, size = 1, no: Set<string> = 
   // Back half, only its rim shows behind the filling
   const back = p([[-100, 2], [-90, -20], [-56, -36], [0, -42], [56, -36], [90, -20], [100, 2], [70, 40], [-70, 40]]);
   pic.add(shape(closed(nudge(back, rng, 1.4), 0.9), C.crustDark, { w: 3.2 }));
-  if (fill.salat) {
+  const leaf = fill.salat && !no.has('eisbergsalat');
+  if (leaf) {
     leaves(pic, rng, q(-76, -12), q(76, -12), 44 * k, 7, 1.75 * k);
   }
   const side = without(fill.back, no);
@@ -92,7 +93,7 @@ export function doener(pic: Picture, fill: Filling, size = 1, no: Set<string> = 
   }
   pic.add('</g>', shape(fd, 'none', { w: 3.2 }));
   // A few pieces hang over the edge
-  if (fill.salat) {
+  if (leaf) {
     for (const x of [-66, 4, 70]) { const m = q(x, 12); put(pic, rng, 'eisbergsalat', m[0], m[1], { s: 0.72 * k, squash: 0.8 }); }
   }
   for (const [i, x] of [-34, 36].entries()) if (main.length) { const m = q(x, 13); put(pic, rng, main[i % main.length]!, m[0], m[1], { s: 1.3 * k, squash: 1, rot: rng.range(-25, 25) }); }
@@ -111,7 +112,7 @@ export function dueruem(pic: Picture, fill: Filling, size = 1, no: Set<string> =
   const side = without(fill.back, no), main = without(fill.front, no);
   const mouth = (r: number, y: number): Point => q(56 + r * 1.25, y * 1.32);
   if (fill.salat) {
-    for (const [r, y, t] of [[12, -26, 20], [28, -14, 60], [33, 2, 90], [28, 17, 120], [11, 28, 160]] as const) {
+    if (!no.has('eisbergsalat')) for (const [r, y, t] of [[12, -26, 20], [28, -14, 60], [33, 2, 90], [28, 17, 120], [11, 28, 160]] as const) {
       const m = mouth(r, y); put(pic, rng, 'salat', m[0], m[1], { s: 1.7 * k, squash: 1, rot: t });
     }
     if (!no.has('kraut')) for (const [r, y] of [[20, -20], [24, 20]] as const) { const m = mouth(r, y); put(pic, rng, 'kraut', m[0], m[1], { s: 1.2 * k, squash: 1 }); }
@@ -167,7 +168,7 @@ export function box(pic: Picture, fill: Filling, sides: Piece[], no: Set<string>
   }
   if (salat) {
     const [a, b] = half ? [58, 116] : [58, 182];
-    leaves(pic, rng, [a, 54], [b, 54], 18, half ? 4 : 7, 1.45);
+    if (!no.has('eisbergsalat')) leaves(pic, rng, [a, 54], [b, 54], 18, half ? 4 : 7, 1.45);
     heap(pic, rng, without(['kraut', 'tomaten', 'gurke', 'zwiebeln'], no), [a, 62], [b, 62], 20, half ? 5 : 8, 1.1);
   }
   heap(pic, rng, fill.front, [54, 74], [186, 74], 22, 9, 1.35);
@@ -192,7 +193,7 @@ export function baguette(pic: Picture, list: Piece[], sauces: Sauce[], no: Set<s
   pic.add(shape(low, C.crust, { w: 3.2 }));
   const id = pic.clip(low);
   pic.add(`<g clip-path="url(#${id})">`, shape(closed(p([[-112, 30], [0, 37], [112, 26], [112, 60], [-112, 60]])), C.crustDark, null), '</g>', shape(low, 'none', { w: 3.2 }));
-  if (!no.has('salat')) leaves(pic, rng, q(-88, 8), q(88, 8), 2, 10, 1.2, 'eisbergsalat');
+  if (!no.has('eisbergsalat')) leaves(pic, rng, q(-88, 8), q(88, 8), 2, 10, 1.2, 'eisbergsalat');
   const use = without(list, no);
   for (let i = 0; i < 6; i++) {
     const m = q(-80 + i * 32, 2 + rng.range(-2, 2));
@@ -224,7 +225,7 @@ export function burger(pic: Picture, cheese: boolean, pommes: boolean, no: Set<s
   }
   const low = closed(nudge(p([[-70, 52], [0, 48], [70, 52], [70, 66], [54, 78], [0, 81], [-54, 78], [-70, 66]]), rng, 1), 0.8);
   pic.add(shape(low, C.crust, { w: 3.2 }), stroke(open(p([[-58, 70], [0, 74], [58, 70]])), C.crustDark, 6));
-  if (!no.has('salat')) leaves(pic, rng, p([[-64, 50]])[0]!, p([[64, 50]])[0]!, 0, 8, 1.05 * k, 'eisbergsalat');
+  if (!no.has('eisbergsalat')) leaves(pic, rng, p([[-64, 50]])[0]!, p([[64, 50]])[0]!, 0, 8, 1.05 * k, 'eisbergsalat');
   const patty = closed(nudge(p([[-74, 26], [-40, 20], [0, 19], [40, 20], [74, 26], [73, 42], [40, 48], [0, 49], [-40, 48], [-73, 42]]), rng, 1.6), 0.9);
   pic.add(shape(patty, C.mince, { w: 3.2 }), stroke(open(p([[-58, 41], [0, 44], [58, 41]])), C.minceDark, 4.5));
   for (const x of [-46, -20, 12, 40]) pic.add(dot(cx + x * k, cy + rng.range(29, 33) * k, 2, C.meatLight));

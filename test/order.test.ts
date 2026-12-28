@@ -154,7 +154,7 @@ DÖNERTELLER
   });
   it('offers wishes that make sense', () => {
     const w = (nr: number) => wishesFor(dishByNr(nr)!);
-    expect(w(3)).toEqual(['ohne Salat', 'ohne Zwiebeln', 'ohne Tomaten', 'ohne Gurke', 'ohne Kraut', 'extra scharf']);
+    expect(w(3)).toEqual(['ohne Eisbergsalat', 'ohne Zwiebeln', 'ohne Tomaten', 'ohne Gurke', 'ohne Kraut', 'extra scharf']);
     expect(w(9)).toEqual(['extra scharf']);
     expect(w(71)).toEqual(['extra scharf']);
     expect(w(100)).toEqual(['ohne Zwiebeln', 'ohne Tomaten', 'extra scharf']);
@@ -162,15 +162,23 @@ DÖNERTELLER
     expect(w(175)).toEqual([]);
     expect(w(180)).toEqual([]);
   });
-  it('offers "ohne Salat" wherever salad comes with the dish', () => {
+  it('offers "ohne Eisbergsalat" wherever salad comes with the dish', () => {
     for (const d of DISHES) {
-      const comes = /\b(Eisbergs|S)alat\b/.test(d.description) && d.category !== 'salate' && d.nr !== 6;
-      expect(wishesFor(d).includes('ohne Salat'), `${d.nr} ${d.order_name}`).toBe(comes);
+      const comes = /\b(Eisbergs|S)alat\b/.test(d.description) && d.category !== 'salate';
+      expect(wishesFor(d).includes('ohne Eisbergsalat'), `${d.nr} ${d.order_name}`).toBe(comes);
     }
-    expect(wishesFor(dishByNr(188)!)).toEqual(['ohne Salat']);
+    expect(wishesFor(dishByNr(188)!)).toEqual(['ohne Eisbergsalat']);
     const item = { nr: 3, size: null, choices: { fleisch: ['Kalb'], sosse: ['Kräuter'] } };
-    expect(clean({ ...item, wishes: [], note: ' Ohne  salat' })).toEqual(clean({ ...item, wishes: ['ohne Salat'], note: '' }));
-    expect(orderText(mergeOrder([clean({ ...item, wishes: ['ohne Salat'] })]))).toContain('Kalb, Soße: Kräuter, ohne Salat');
+    expect(clean({ ...item, wishes: [], note: ' Ohne  eisbergsalat' })).toEqual(clean({ ...item, wishes: ['ohne Eisbergsalat'], note: '' }));
+    expect(orderText(mergeOrder([clean({ ...item, wishes: ['ohne Eisbergsalat'] })]))).toContain('Kalb, Soße: Kräuter, ohne Eisbergsalat');
+  });
+  it('keeps "ohne Salat" from a page still open word for word', () => {
+    const item = { nr: 3, size: null, choices: { fleisch: ['Kalb'], sosse: ['Kräuter'] } };
+    expect(clean({ ...item, wishes: ['ohne Salat', 'ohne Gurke'] })).toMatchObject({ wishes: ['ohne Gurke'], note: 'ohne Salat' });
+    expect(clean({ ...item, wishes: ['ohne Salat'], note: 'bitte halbieren' })).toMatchObject({ wishes: [], note: 'bitte halbieren, ohne Salat' });
+    const again = clean({ ...item, wishes: ['ohne Salat'] });
+    expect(clean(again)).toEqual(again);
+    expect(checkItem({ nr: 9, choices: { fleisch: ['Kalb'], sosse: [] }, wishes: ['ohne Salat'] }).ok).toBe(false);
   });
 });
 

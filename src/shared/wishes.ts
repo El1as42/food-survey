@@ -3,6 +3,7 @@ import { ingredientsOf, type Ingredient } from './ingredients.ts';
 
 /** Things people often leave out, in the order they are offered. */
 const LEAVE_OUT: [Ingredient, string][] = [
+  ['eisbergsalat', 'ohne Eisbergsalat'],
   ['zwiebeln', 'ohne Zwiebeln'],
   ['tomaten', 'ohne Tomaten'],
   ['gurke', 'ohne Gurke'],
@@ -27,13 +28,12 @@ export const CONTRADICTS: Record<string, string> = {
 /** The wishes that can be tapped for a dish. */
 export function wishesFor(dish: Dish): string[] {
   const has = ingredientsOf(dish);
-  // For the salads it is the dish, and at the Döner Box you pick between salad and fries anyway.
-  const salad = (has.has('salat') || has.has('eisbergsalat')) && dish.category !== 'salate' && !dish.options?.includes('beilage_box');
   // "mit Salat" is the usual mix at a Döner place, the card doesn't spell it out.
-  if (has.has('salat')) for (const i of ['zwiebeln', 'tomaten', 'gurke', 'kraut'] as const) has.add(i);
+  if (has.has('salat')) for (const i of ['eisbergsalat', 'zwiebeln', 'tomaten', 'gurke', 'kraut'] as const) has.add(i);
+  // For the salads it is the dish.
+  if (dish.category === 'salate') has.delete('eisbergsalat');
   const out: string[] = [];
   if (dish.nr === 170) out.push('ohne Mayo', 'ohne Ketchup');
-  if (salad) out.push('ohne Salat');
   // A pizza with a single topping would be left with nothing.
   const only = has.size === 1;
   // For onion rings the onion is the dish.
