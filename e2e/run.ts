@@ -8,7 +8,7 @@
 // order only when nobody else is on the list. Screenshots are saved in e2e/out.
 import assert from 'node:assert/strict';
 import { spawn, spawnSync, type ChildProcess } from 'node:child_process';
-import { mkdirSync, mkdtempSync, rmSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { chromium, webkit, type BrowserContext, type Page } from 'playwright';
@@ -96,6 +96,18 @@ const dish = async (p: Page, nr: number): Promise<void> => { await p.locator(`.d
 const take = (p: Page): Promise<void> => p.locator('.sheet .foot .main').click();
 const closed = (p: Page): Promise<void> => p.locator('.sheet[open]').waitFor({ state: 'hidden' });
 const button = (p: Page, name: string) => p.getByRole('button', { name, exact: true });
+/** The line with the mail address: at the very end of the page, not covered by anything. */
+async function contact(p: Page, name: string, shoot = true): Promise<void> {
+  if (!live && !existsSync('support-mail.txt')) return;
+  const where = await p.evaluate(() => {
+    scrollTo(0, document.documentElement.scrollHeight);
+    const a = document.querySelector<HTMLAnchorElement>('.support a')!, r = a.getBoundingClientRect();
+    return { free: document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2) === a, right: a.href === `mailto:${a.textContent}` && a.textContent.includes('@'), high: r.height };
+  });
+  assert.deepEqual({ ...where, high: where.high >= 36 }, { free: true, right: true, high: true }, `Mail address on ${name}`);
+  if (shoot) await look(p, `${name}-end`);
+  await p.evaluate(() => scrollTo(0, 0));
+}
 const begin = Date.now();
 const say = (text: string): void => console.log(`  ok  ${text} (${((Date.now() - begin) / 1000).toFixed(1)} s)`);
 
@@ -110,6 +122,7 @@ async function stuck(): Promise<void> {
     silent.goto(base, { waitUntil: 'commit' }).then(() => sees(silent, 'Kein Netz. Versuch es gleich nochmal.')),
     bare.goto(base, { waitUntil: 'commit' }).then(() => sees(bare, 'Lade die Seite am besten einmal neu.')),
   ]);
+  for (const [p, name] of [[silent, 'offline'], [bare, 'stuck']] as const) await contact(p, name, false);
   await silent.unroute('**/api/me');
   await button(silent, 'Nochmal').click();
   await silent.locator('#name').waitFor();
@@ -204,6 +217,7 @@ try {
   if (!live) await sees(p, `Bestellen geht bis ${until}.`);
   await sees(p, START);
   await look(p, 'join');
+  await contact(p, 'join');
   await button(p, 'Los').click();
   await sees(p, 'Schreib erst einen Namen rein.');
   await p.locator('#name').fill(` ${A} `);
@@ -262,6 +276,7 @@ try {
   await sees(p, `Hallo ${A}`);
   assert.equal(await p.locator('.dish[data-nr="3"] .name').innerText(), 'Nr. 3\nDöner');
   await look(p, 'menu');
+  await contact(p, 'menu');
   say('wrong code, typed code, link and reload');
 
   // The limits are quiet: nothing on the page may give them away.
@@ -379,6 +394,7 @@ try {
   await sees(p, 'Mehr als zwei Sachen gehen leider nicht.');
   await look(p, 'too-many');
   await p.locator('.bottom b', { hasText: '20,00 €' }).waitFor();
+  await contact(p, 'menu-with-bar');
   say('21,00 € and a third item are refused, exactly 20,00 € is fine');
 
   // ---- save, look, change
@@ -395,6 +411,7 @@ try {
     await button(p, 'Code kopieren').waitFor();
   }
   await look(p, 'done');
+  await contact(p, 'done');
   await p.reload();
   await sees(p, 'Ist notiert.');
   await button(p, 'Ändern').click();
@@ -462,6 +479,7 @@ try {
   await c.reload();
   await sees(c, 'Die Zeit ist um.');
   await look(c, 'late');
+  await contact(c, 'late');
   await third.close();
   say('a name from the list is taken over');
 

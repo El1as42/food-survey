@@ -1,6 +1,6 @@
 // Builds everything that gets served into dist/.
 import { createHash } from 'node:crypto';
-import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname } from 'node:path';
 import { build, type Plugin } from 'esbuild';
 import sharp from 'sharp';
@@ -54,10 +54,16 @@ async function bundle(entry: string): Promise<string> {
   return put(entry.split('/').pop()!.split('.')[0]!, css ? 'css' : 'js', text);
 }
 
+// The address is a real person's, so it stays out of the repo like the login link.
+// It goes straight into the page, so it is there even when nothing else loads.
+const mail = existsSync('support-mail.txt') ? readFileSync('support-mail.txt', 'utf8').trim() : '';
+if (mail && !/^[\w.+-]+@[\w-]+(\.[\w-]+)+$/.test(mail)) throw new Error('support-mail.txt has to contain one mail address and nothing else.');
+const support = mail && `<footer class="support">Fragen oder Probleme? Schreib mir an <a href="mailto:${mail}">${mail}</a></footer>`;
+
 const [guest, orga, css] = await Promise.all(['src/web/guest.ts', 'src/web/orga.ts', 'src/web/style.css'].map(bundle));
 for (const page of ['index', 'orga']) {
   const html = readFileSync(`src/web/${page}.html`, 'utf8')
-    .replace('%GUEST%', guest!).replace('%ORGA%', orga!).replace('%CSS%', css!).replace('%FONT%', font);
+    .replace('%GUEST%', guest!).replace('%ORGA%', orga!).replace('%CSS%', css!).replace('%FONT%', font).replace('%SUPPORT%', support);
   files.set(`/${page}.html`, html);
 }
 
@@ -81,3 +87,4 @@ for (const [file, data] of files) {
   writeFileSync(`dist${file}`, data);
 }
 console.log(`Built ${pictures.length} pictures, ${guest}, ${orga}, ${css}`);
+if (!mail) console.log('No support-mail.txt, so the page has no line with a mail address at the bottom.');

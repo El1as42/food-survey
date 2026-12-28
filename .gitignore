@@ -4,5 +4,6 @@ dist/
 .dev.vars*
 !.dev.vars.example
 orga-link.txt
+support-mail.txt
 e2e/out/
 worker-configuration.d.ts

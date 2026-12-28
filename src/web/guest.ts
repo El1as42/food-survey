@@ -119,6 +119,7 @@ const BACK = 'Zurück zu deiner Bestellung';
 
 /** The first page of the shared link, and the same again for the next name in this browser. */
 function showJoin(now?: Evening, another = false): void {
+  document.body.classList.remove('has-bar');
   if (sheet.open) closeSheet();
   document.title = now?.title ?? START;
   const input = h('input', { class: 'plain', id: 'name', name: 'name', autocomplete: another ? 'off' : 'given-name', autocapitalize: 'words', spellcheck: 'false', enterkeyhint: 'go', maxlength: 40, 'aria-describedby': 'name-error' });
@@ -158,6 +159,7 @@ function showJoin(now?: Evening, another = false): void {
 
 /** For the personal link or its code, when somebody comes back in another browser. */
 function showLogin(error = '', code = ''): void {
+  document.body.classList.remove('has-bar');
   if (sheet.open) closeSheet();
   document.title = BACK;
   const input = h('input', {
@@ -243,6 +245,7 @@ async function switchTo(id: number): Promise<void> {
 // ------------------------------------------------------------------ pages
 
 function render(): void {
+  document.body.classList.remove('has-bar');
   document.title = me.title;
   if (!me.open) showClosed();
   else if (me.order && !choosing && same(items, savedItems())) showDone();

@@ -32,7 +32,8 @@ The first time:
 1. `npx wrangler login`
 2. `npx wrangler d1 create mahlzeit --jurisdiction eu` and put the `database_id` it prints into `wrangler.jsonc`
 3. `npm run secret -- https://<host>`
-4. `npm run deploy`
+4. Write your mail address into `support-mail.txt`. It ends up at the bottom of the guest page, git ignores the file. Without it there is no such line
+5. `npm run deploy`
 
 After that `npm run deploy` is enough. It builds, updates the database and publishes.
 
