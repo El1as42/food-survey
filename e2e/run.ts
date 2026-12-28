@@ -413,9 +413,10 @@ try {
   await button(p, 'Ändern').click();
   await dish(p, 106);
   await opt(p, 'klein');
-  for (const t of ['Mais', 'Spinat', 'Ananas']) await opt(p, t);
+  await sees(p, 'such dir 1 bis 5 aus, kostet nichts extra');
+  for (const t of ['Mais', 'Spinat', 'Ananas', 'Salami', 'Paprika']) await opt(p, t);
   await opt(p, 'Oliven');
-  assert.equal(await p.locator('.sheet .foot .error').innerText(), 'Mehr als 3 gehen nicht drauf.');
+  assert.equal(await p.locator('.sheet .foot .error').innerText(), 'Mehr als 5 gehen nicht drauf.');
   await look(p, 'pizza-wunsch');
   await p.locator('.x').click();
   await closed(p);

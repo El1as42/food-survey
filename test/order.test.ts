@@ -47,10 +47,10 @@ describe('checking an item', () => {
   it('takes "ohne Soße" as an answer', () => {
     expect(checkItem({ nr: 3, choices: { fleisch: ['Kalb'], sosse: [] } }).ok).toBe(true);
   });
-  it('allows at most three toppings on a Pizza Wunsch, all included', () => {
+  it('allows at most five toppings on a Pizza Wunsch, all included', () => {
     const wunsch = (n: number) => ({ nr: 106, size: 'gross', choices: { wunsch_belag: GROUPS.wunsch_belag.values!.slice(0, n) } });
-    expect(priceOf(clean(wunsch(3)))).toBe(1100);
-    expect(checkItem(wunsch(4)).ok).toBe(false);
+    for (const n of [1, 3, 5]) expect(priceOf(clean(wunsch(n)))).toBe(1100);
+    expect(checkItem(wunsch(6)).ok).toBe(false);
   });
   it.each([
     ['unknown dish', { nr: 107, size: 'klein' }],
