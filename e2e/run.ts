@@ -283,28 +283,21 @@ try {
   await p.locator('.toggle').click();
   say('categories, search and vegetarian filter');
 
-  // ---- meat under a vegetarian name
-  await dish(p, 20);
-  await sees(p, 'Achtung, hier ist Fleisch drin.');
-  await take(p);
-  assert(await p.locator('.sheet[open]').isVisible());
-  await look(p, 'meat-warning');
-  await button(p, 'Lieber Nr. 137 ohne Fleisch').click();
-  await p.locator('.sheet h2', { hasText: 'vegetarisch' }).waitFor();
-  assert(!(await p.locator('.warn').count()));
-  await p.goBack();
-  await closed(p);
-  // 11 can be had both ways, and never without saying which
-  await dish(p, 11);
-  await take(p);
-  await sees(p, 'Welches Fleisch willst du?');
-  const before = await p.locator('.sheet .pic').getAttribute('src');
-  await opt(p, 'ohne Fleisch');
-  assert.notEqual(await p.locator('.sheet .pic').getAttribute('src'), before);
-  await look(p, 'eleven');
-  await p.goBack();
-  await closed(p);
-  say('20 warns about the meat, 11 goes without, back button closes the sheet');
+  // ---- with or without meat, and never without saying which
+  for (const [nr, veggie] of [[11, 'Nr. 132 für 7,00 €'], [20, 'Nr. 137 für 8,00 €'], [28, 'Nr. 141 für 9,50 €']] as const) {
+    await dish(p, nr);
+    await sees(p, `Ohne Fleisch gibt es das auch als ${veggie}.`);
+    await take(p);
+    await sees(p, 'Welches Fleisch willst du?');
+    const before = await p.locator('.sheet .pic').getAttribute('src');
+    await opt(p, 'ohne Fleisch');
+    assert.notEqual(await p.locator('.sheet .pic').getAttribute('src'), before);
+    await p.locator('.sheet .pic').scrollIntoViewIfNeeded();
+    await look(p, `meat-optional-${nr}`);
+    await p.goBack();
+    await closed(p);
+  }
+  say('11, 20 and 28 go without meat, back button closes the sheet');
 
   // ---- half finished selection survives a reload
   await dish(p, 3);

@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { Rng } from '../src/art/core.ts';
 import { ALPHABET, cleanCode, newCode } from '../src/shared/codes.ts';
 import { mergeOrder, orderText } from '../src/shared/merge.ts';
-import { CATEGORIES, DISHES, dishByNr, GROUPS, MEAT_TWIN, sizesOf } from '../src/shared/menu.ts';
+import { CATEGORIES, DISHES, dishByNr, GROUPS, MEAT_OPTIONAL, sizesOf } from '../src/shared/menu.ts';
 import { checkItem, checkOrder, priceOf } from '../src/shared/order.ts';
 import { euro } from '../src/shared/money.ts';
 import { wishesFor } from '../src/shared/wishes.ts';
@@ -106,24 +106,36 @@ describe('the menu', () => {
   it('has no dashes or semicolons', () => {
     expect(JSON.stringify(CATEGORIES.map((c) => [c.title, c.subtitle, c.sizes, c.items.map((d) => [d.name, d.order_name, d.description])]))).not.toMatch(/[;\u2010-\u2015\u2212-]/);
   });
-  it('knows the meat dishes that share a name with a vegetarian one', () => {
-    for (const [meat, veggie] of Object.entries(MEAT_TWIN)) {
-      expect(dishByNr(+meat)!.name).toBe(dishByNr(veggie)!.name);
-      expect(dishByNr(+meat)!.options).toContain('fleisch');
-      expect(dishByNr(+meat)!.vegetarian).toBeNull();
+  it('knows the vegetarian dish of the same name, which costs less', () => {
+    expect(Object.keys(MEAT_OPTIONAL)).toEqual(['11', '20', '28']);
+    for (const [nr, veggie] of Object.entries(MEAT_OPTIONAL)) {
+      expect(dishByNr(+nr)!.name).toBe(dishByNr(veggie)!.name);
+      expect(dishByNr(+nr)!.vegetarian).toBeNull();
       expect(dishByNr(veggie)!.vegetarian).toBe('marked');
+      expect(dishByNr(veggie)!.price!).toBeLessThan(dishByNr(+nr)!.price!);
     }
   });
-  it('has the Halloumi Döner 11 without meat too, but nothing else', () => {
+  it('has 11, 20 and 28 without meat too, but nothing else', () => {
     const meat = (nr: number, fleisch: string[]) => checkItem({ nr, choices: { fleisch, sosse: ['Kräuter'] } });
-    for (const f of ['Geflügel', 'Kalb', 'ohne Fleisch']) expect(meat(11, [f])).toMatchObject({ ok: true, value: { choices: { fleisch: [f] } } });
-    expect(meat(11, [])).toMatchObject({ ok: false, missing: 'fleisch' });
-    expect(meat(11, ['Kalb', 'ohne Fleisch']).ok).toBe(false);
-    const withMeat = DISHES.filter((d) => d.options?.includes('fleisch') && d.nr !== 11);
-    expect(withMeat.length).toBe(25);
+    for (const nr of [11, 20, 28]) {
+      for (const f of ['Geflügel', 'Kalb', 'ohne Fleisch']) expect(meat(nr, [f])).toMatchObject({ ok: true, value: { choices: { fleisch: [f] } } });
+      expect(meat(nr, [])).toMatchObject({ ok: false, missing: 'fleisch' });
+      expect(meat(nr, ['Kalb', 'ohne Fleisch']).ok).toBe(false);
+    }
+    const withMeat = DISHES.filter((d) => d.options?.includes('fleisch') && !MEAT_OPTIONAL[d.nr]);
+    expect(withMeat.length).toBe(23);
     for (const d of withMeat) expect(meat(d.nr, ['ohne Fleisch']).ok, String(d.nr)).toBe(false);
-    const r = meat(11, ['ohne Fleisch']);
-    expect(r.ok && orderText(mergeOrder([r.value]))).toBe('DÖNER\n1x Nr. 11 Halloumi Döner, ohne Fleisch, Kräuter\n\n1 Teil, zusammen 8,50 €');
+    const all = [11, 20, 28].flatMap((nr) => { const r = meat(nr, ['ohne Fleisch']); return r.ok ? [r.value] : []; });
+    expect(orderText(mergeOrder(all))).toBe(`DÖNER
+1x Nr. 11 Halloumi Döner, ohne Fleisch, Kräuter
+
+DÜRÜM
+1x Nr. 20 Halloumi Dürüm, ohne Fleisch, Kräuter
+
+DÖNERTELLER
+1x Nr. 28 Halloumiteller, ohne Fleisch, Kräuter
+
+3 Teile, zusammen 30,50 €`);
   });
   it('offers wishes that make sense', () => {
     const w = (nr: number) => wishesFor(dishByNr(nr)!);

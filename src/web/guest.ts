@@ -4,7 +4,7 @@ import { cleanCode } from '../shared/codes.ts';
 import { deadlineText } from '../shared/deadline.ts';
 import { LIMITS } from '../shared/limits.ts';
 import { describe } from '../shared/merge.ts';
-import { CATEGORIES, DISHES, dishByNr, GROUPS, MEAT_OPTIONAL, MEAT_TWIN, SIZE_NAME, sizesOf, valuesOf, type Dish, type GroupId, type Size } from '../shared/menu.ts';
+import { CATEGORIES, DISHES, dishByNr, GROUPS, MEAT_OPTIONAL, SIZE_NAME, sizesOf, valuesOf, type Dish, type GroupId, type Size } from '../shared/menu.ts';
 import { euro } from '../shared/money.ts';
 import { basePrice, checkItem, NOTE_MAX, overLimit, priceOf, totalOf, YES, type Item } from '../shared/order.ts';
 import { START } from '../shared/texts.ts';
@@ -24,8 +24,6 @@ interface Pick {
   note: string;
   /** Position in the order when an item is being changed. */
   index: number | null;
-  /** Only for 20 and 28: the guest knows that there is meat in it. */
-  meatOk: boolean;
 }
 
 interface Draft { rev: number; items: Item[]; pick: Pick | null; choosing: boolean }
@@ -314,8 +312,7 @@ let cart: HTMLElement, bar: HTMLElement;
 const veggieTag = (d: Dish): Child =>
   d.vegetarian === 'marked' ? h('span', { class: 'tag green' }, 'vegetarisch')
     : d.vegetarian === 'by_ingredients' ? h('span', { class: 'tag' }, 'laut Zutaten ohne Fleisch')
-      : MEAT_TWIN[d.nr] ? h('span', { class: 'tag red' }, 'mit Fleisch')
-        : MEAT_OPTIONAL.has(d.nr) ? h('span', { class: 'tag' }, 'mit oder ohne Fleisch') : null;
+      : MEAT_OPTIONAL[d.nr] ? h('span', { class: 'tag' }, 'mit oder ohne Fleisch') : null;
 
 /** Some names already list everything, then the ingredients would be there twice. */
 const ingredients = (d: Dish): string => (d.order_name.includes(d.description) ? '' : d.description);
@@ -474,7 +471,7 @@ function orderContent(): HTMLElement[] {
   return [
     h('h2', {}, 'Deine Bestellung'),
     h('ul', { class: 'items' }, items.map((item, index) => itemRow(item, h('p', { class: 'act' },
-      h('button', { class: 'link', type: 'button', onclick: () => openPick({ ...copy(item), index, meatOk: true }) }, 'Ändern'),
+      h('button', { class: 'link', type: 'button', onclick: () => openPick({ ...copy(item), index }) }, 'Ändern'),
       h('button', { class: 'link', type: 'button', onclick: () => remove(index) }, 'Rausnehmen'))))),
     sumRow(items), error, send, ...(back ? [back] : []),
   ];
@@ -531,12 +528,11 @@ function askNotEating(): void {
 
 function openDish(d: Dish): void {
   const sizes = sizesOf(d);
-  openPick({ nr: d.nr, size: sizes.length === 1 ? sizes[0]! : null, choices: {}, wishes: [], note: '', index: null, meatOk: !MEAT_TWIN[d.nr] });
+  openPick({ nr: d.nr, size: sizes.length === 1 ? sizes[0]! : null, choices: {}, wishes: [], note: '', index: null });
 }
 
 /** Things worth knowing about single dishes, from the notes in menu.json. */
 const NOTES: Record<number, string> = {
-  11: `Ohne Fleisch gibt es den auch als Nr. 132 für ${euro(basePrice(dishByNr(132)!, null))}.`,
   12: 'Auf der Karte steht hier keine Soße dabei.',
   21: 'Auf der Karte steht hier keine Soße dabei.',
   31: 'Auf der Karte steht hier keine Soße dabei.',
@@ -549,8 +545,7 @@ function openPick(p: Pick): void {
   keep();
   const d = dishByNr(p.nr)!;
   const sizes = sizesOf(d);
-  const twin = MEAT_TWIN[p.nr];
-  if (!twin) p.meatOk = true;
+  const twin = dishByNr(MEAT_OPTIONAL[p.nr] ?? 0);
 
   const img = h('img', { class: 'pic', alt: '', width: 240, height: 200 });
   const error = h('p', { class: 'error', role: 'alert' });
@@ -642,7 +637,6 @@ function openPick(p: Pick): void {
   }
 
   function add(): void {
-    if (!p.meatOk) { error.textContent = 'Sag oben kurz, ob das mit dem Fleisch passt.'; warn?.scrollIntoView({ block: 'nearest' }); return; }
     const r = checkItem(draft());
     if (!r.ok) {
       const at = r.missing && asks.get(r.missing);
@@ -661,7 +655,6 @@ function openPick(p: Pick): void {
     else closeSheet();
   }
 
-  let warn: HTMLElement | null = null;
   const options = h('div', { class: 'options' });
   function drawOptions(): void {
     boxes.length = 0;
@@ -683,16 +676,6 @@ function openPick(p: Pick): void {
     ].filter((x): x is HTMLElement => !!x));
   }
 
-  if (twin) {
-    const other = dishByNr(twin)!;
-    warn = h('div', { class: 'warn' },
-      h('p', {}, h('b', {}, 'Achtung, hier ist Fleisch drin.'), ` Den gleichen Namen gibt es auch vegetarisch, das ist die Nr. ${twin}.`),
-      !p.meatOk && h('div', { class: 'two' },
-        h('button', { type: 'button', class: 'main', onclick: (e: Event) => { p.meatOk = true; (e.currentTarget as HTMLElement).parentElement!.remove(); options.hidden = false; update(); } }, 'Mit Fleisch passt'),
-        h('button', { type: 'button', class: 'second', onclick: () => openDish(other) }, `Lieber Nr. ${twin} ohne Fleisch`)));
-    options.hidden = !p.meatOk;
-  }
-
   drawOptions();
   update();
   openSheet([
@@ -701,7 +684,7 @@ function openPick(p: Pick): void {
       h('h2', {}, nrTag(d.nr), d.order_name),
       ingredients(d) && h('p', { class: 'what' }, ingredients(d)),
       veggieTag(d),
-      warn,
+      twin && h('p', { class: 'heads' }, `Ohne Fleisch gibt es das auch als Nr. ${twin.nr} für ${euro(basePrice(twin, null))}.`),
       NOTES[d.nr] && h('p', { class: 'heads' }, NOTES[d.nr]),
       options),
     h('div', { class: 'foot' }, error, button),

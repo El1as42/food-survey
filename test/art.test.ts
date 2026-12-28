@@ -46,11 +46,14 @@ describe('pictures', () => {
     for (const d of veggie) expect(MEAT.filter((m) => shown(d).has(m)), String(d.nr)).toEqual([]);
   });
 
-  it('shows the meat on 11, 20 and 28', () => {
+  it('shows the meat on 11, 20 and 28, unless it is left out', () => {
     for (const nr of [11, 20, 28]) expect(shown(dishByNr(nr)!)).toContain('doenerfleisch');
-    expect(MEAT.filter((m) => shown(dishByNr(11)!, { choices: { fleisch: ['ohne Fleisch'], sosse: [] } }).has(m))).toEqual([]);
-    expect(shown(dishByNr(11)!, { choices: { fleisch: ['ohne Fleisch'] } })).toContain('halloumi');
-    expect(shown(dishByNr(11)!, { choices: { fleisch: ['Kalb'] } })).toContain('kalb');
+    for (const nr of [11, 20, 28]) {
+      const without = shown(dishByNr(nr)!, { choices: { fleisch: ['ohne Fleisch'], sosse: [] } });
+      expect(MEAT.filter((m) => without.has(m)), String(nr)).toEqual([]);
+      expect(without).toContain('halloumi');
+      expect(shown(dishByNr(nr)!, { choices: { fleisch: ['Kalb'] } })).toContain('kalb');
+    }
     for (const nr of [132, 137, 141]) expect(shown(dishByNr(nr)!)).toContain('halloumi');
   });
 
