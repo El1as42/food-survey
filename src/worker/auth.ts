@@ -36,17 +36,31 @@ export interface GuestRow { id: number; name: string; code: string }
 // of that person, and changing ORGA_SECRET ends all sessions.
 const guestText = (p: { id: number; code: string }, until: number): string => `guest|${p.id}|${p.code}|${until}`;
 
-export async function guestCookie(req: Request, env: Env, p: GuestRow): Promise<string> {
+// One browser can order for a few people. The cookie holds one signed entry for
+// each of them, the one in use comes first.
+const MOST = 6;
+
+export async function guestCookie(req: Request, env: Env, guests: GuestRow[]): Promise<string> {
   const until = Date.now() + DAYS * 86400_000;
-  return cookie(req, 'gast', `${p.id}.${until}.${await sign(env, guestText(p, until))}`);
+  const parts = await Promise.all(guests.slice(0, MOST).map(async (p) => `${p.id}.${until}.${await sign(env, guestText(p, until))}`));
+  return cookie(req, 'gast', parts.join('~'));
 }
 
-export async function currentGuest(req: Request, env: Env): Promise<GuestRow | null> {
-  const [id, until, mac] = (readCookie(req, 'gast') ?? '').split('.');
-  if (!id || !until || !mac || !/^\d+$/.test(id) || !(Number(until) > Date.now())) return null;
-  const p = await env.DB.prepare('SELECT id, name, code FROM people WHERE id = ?').bind(Number(id)).first<GuestRow>();
-  return p && (await same(mac, await sign(env, guestText(p, Number(until))))) ? p : null;
+/** Everybody this browser is logged in as. */
+export async function currentGuests(req: Request, env: Env): Promise<GuestRow[]> {
+  const parts = (readCookie(req, 'gast') ?? '').split('~').slice(0, MOST).map((x) => x.split('.'))
+    .filter(([id, until, mac]) => id && until && mac && /^\d+$/.test(id) && Number(until) > Date.now());
+  if (!parts.length) return [];
+  const rows = await env.DB.prepare(`SELECT id, name, code FROM people WHERE id IN (${parts.map(() => '?').join()})`)
+    .bind(...parts.map(([id]) => Number(id))).all<GuestRow>();
+  const found = await Promise.all(parts.map(async ([id, until, mac]) => {
+    const p = rows.results.find((r) => r.id === Number(id));
+    return p && (await same(mac!, await sign(env, guestText(p, Number(until))))) ? p : null;
+  }));
+  return found.filter((p) => p !== null);
 }
+
+export const inFront = (p: GuestRow, guests: GuestRow[]): GuestRow[] => [p, ...guests.filter((g) => g.id !== p.id)];
 
 export async function orgaCookie(req: Request, env: Env): Promise<string> {
   const until = Date.now() + DAYS * 86400_000;

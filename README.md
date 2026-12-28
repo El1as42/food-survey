@@ -2,7 +2,8 @@
 
 Guests pick their food on their phone, the organiser gets one merged order to read out or send to the restaurant. One Cloudflare Worker serves the pages and the API, a D1 database holds people, orders and settings.
 
-* `/` is for the guests, everybody has a personal link `https://<host>/#CODE`
+* `/` is for the guests. One link for everybody, they type their name and the browser remembers them for 60 days
+* `/#CODE` is somebody's own link, for coming back on another phone. The organiser finds it under "Mehr" next to the name
 * `/orga` is for the organiser
 
 ## Run it on your machine
@@ -53,7 +54,8 @@ npx wrangler d1 delete mahlzeit
 | File | |
 |---|---|
 | `food-menu/menu.json` | All dishes, prices and options |
-| `src/shared/limits.ts` | The two limits per order |
+| `src/shared/limits.ts` | All limits: items and price per order, names in total and per browser |
+| `src/shared/deadline.ts` | The deadline, always in German time |
 | `src/shared/merge.ts` | Turns all orders into one, tested in `test/merge.test.ts` |
 | `src/shared/order.ts` | Checks an order and calculates its price, used by page and server |
 | `src/worker/` | API, login and the brake for wrong codes |

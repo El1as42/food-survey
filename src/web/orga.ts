@@ -1,7 +1,9 @@
 import type { OrgaState, Person, Status } from '../shared/api.ts';
 import { describe, details, headline, mergeOrder, orderText, summary, titleOf, type MergedOrder } from '../shared/merge.ts';
+import { deadlineText, fromInput, toInput } from '../shared/deadline.ts';
+import { LIMITS, tooManyPeople } from '../shared/limits.ts';
 import { euro } from '../shared/money.ts';
-import { inviteText, whatsappLink } from '../shared/texts.ts';
+import { groupText, inviteText, whatsappLink } from '../shared/texts.ts';
 import { h, icon, type Child } from './dom.ts';
 import { ask, cleanAddress, codeFromAddress, type Answer } from './net.ts';
 
@@ -12,6 +14,16 @@ let view: 'people' | 'order' | 'gets' = 'people';
 const names = (list: Person[]): string => list.map((p) => p.name).join(', ');
 const merged = (): MergedOrder => mergeOrder(state.people.flatMap((p) => p.items));
 const only = (status: Status): Person[] => state.people.filter((p) => p.status === status);
+const answered = (): number => state.people.length - only('missing').length;
+/** Whoever never opened the link isn't on the list. Only the expected number shows that they are missing. */
+const missingCount = (): number => Math.max(only('missing').length, state.expected - answered());
+
+function missingText(): Child {
+  const listed = only('missing'), n = missingCount();
+  if (!n) return null;
+  if (n === listed.length) return [n === 1 ? 'Eine Person fehlt noch: ' : `${n} Leute fehlen noch: `, h('b', {}, names(listed))];
+  return [`${n} von ${state.expected} fehlen noch.`, listed.length > 0 && [' Auf der Liste stehen davon ', h('b', {}, names(listed)), '.']];
+}
 
 // ------------------------------------------------------------------ dialog
 // All input happens in a dialog, so the page behind it can refresh any time.
@@ -51,23 +63,31 @@ function askNames(): void {
 
 function askTexts(): void {
   const title = h('input', { value: state.title, maxlength: 60, autocomplete: 'off' });
-  const deadline = h('input', { value: state.deadline, maxlength: 120, autocomplete: 'off', placeholder: 'zum Beispiel: Bitte bis Freitag 18 Uhr' });
-  dialog('Was alle oben lesen', [field('Titel', title), field('Bis wann', deadline)], 'Speichern',
-    () => ask('PUT', 'orga/settings', { title: title.value, deadline: deadline.value }));
+  const until = h('input', { type: 'datetime-local', value: state.closesAt ? toInput(state.closesAt) : '' });
+  const expected = h('input', { type: 'number', inputmode: 'numeric', min: 0, max: LIMITS.people, value: state.expected || '', placeholder: 'weiß ich nicht' });
+  dialog('Titel und Frist', [
+    field('Titel', title),
+    field('Bestellen geht bis', until), h('p', { class: 'help' }, 'Danach ist automatisch zu. Leer heißt, du schließt selbst.'),
+    field('Wie viele kommen?', expected),
+  ], 'Speichern', async () => {
+    const closesAt = until.value ? fromInput(until.value) : null;
+    if (until.validity.badInput || (until.value && closesAt === null)) return { ok: false, error: 'Den Zeitpunkt gibt es nicht.' };
+    if (Number(expected.value) > LIMITS.people) return { ok: false, error: tooManyPeople() };
+    return ask('PUT', 'orga/settings', { title: title.value, closesAt, expected: Number(expected.value) });
+  });
 }
 
 function askClose(): void {
-  const missing = only('missing'), broken = only('broken');
+  const missing = missingCount(), broken = only('broken');
   dialog('Bestellung schließen?', [
-    missing.length ? h('p', {}, missing.length === 1 ? 'Eine Person fehlt noch: ' : `${missing.length} Leute fehlen noch: `, h('b', {}, names(missing)))
-      : h('p', {}, state.people.length ? 'Alle haben geantwortet.' : 'Es steht noch niemand auf der Liste.'),
+    h('p', {}, missing ? missingText() : state.people.length ? 'Alle auf der Liste haben geantwortet.' : 'Es steht noch niemand auf der Liste.'),
     broken.length > 0 && h('p', {}, 'Nochmal bestellen müssen: ', h('b', {}, names(broken))),
     h('p', {}, 'Danach kann niemand mehr was ändern.'),
-  ], missing.length || broken.length ? 'Trotzdem schließen' : 'Schließen', () => ask('PUT', 'orga/open', { open: false }));
+  ], missing || broken.length ? 'Trotzdem schließen' : 'Schließen', () => ask('PUT', 'orga/open', { open: false }));
 }
 
 const askOpen = (): void =>
-  dialog('Wieder öffnen?', [h('p', {}, 'Dann können alle wieder bestellen und ändern.')], 'Wieder öffnen', () => ask('PUT', 'orga/open', { open: true }));
+  dialog('Wieder öffnen?', [h('p', {}, 'Dann können alle wieder bestellen und ändern.', state.late && ' Die alte Frist gilt dann nicht mehr. Eine neue kannst du unter Titel und Frist eintragen.')], 'Wieder öffnen', () => ask('PUT', 'orga/open', { open: true }));
 
 function askRename(p: Person): void {
   const name = h('input', { value: p.name, maxlength: 40, autocomplete: 'off' });
@@ -114,40 +134,45 @@ function copyButton(label: string, text: () => string, kind = 'small'): HTMLElem
 const STATE: Record<Status, string> = { order: 'hat bestellt', none: 'isst nicht mit', missing: 'fehlt noch', broken: 'muss nochmal bestellen' };
 
 function peopleView(): Child {
+  const all = groupText(location.origin, state.closesAt);
   return [
+    h('div', { class: 'share' },
+      h('p', {}, h('b', {}, 'Link für alle'), ' Jeder trägt sich damit selbst ein.'),
+      h('div', { class: 'row' },
+        h('a', { class: 'small fill', href: whatsappLink(all), target: '_blank', rel: 'noopener noreferrer' }, 'WhatsApp'),
+        copyButton('Kopieren', () => all))),
     h('div', { class: 'row' },
-      h('button', { class: 'small fill', type: 'button', onclick: askNames }, 'Leute dazuschreiben'),
+      h('button', { class: 'small', type: 'button', onclick: askNames }, 'Leute dazuschreiben'),
       h('button', { class: 'small', type: 'button', onclick: askTexts }, 'Titel und Frist')),
-    h('ul', { class: 'people' }, state.people.map((p) => {
-      const text = inviteText(p.name, location.origin, p.code);
-      return h('li', { class: p.status },
-        h('p', { class: 'who' }, h('b', {}, p.name), h('span', { class: 'state' }, STATE[p.status])),
-        h('div', { class: 'row' },
-          h('a', { class: `small ${p.status === 'missing' ? 'fill' : ''}`, href: whatsappLink(text), target: '_blank', rel: 'noopener noreferrer' }, 'WhatsApp'),
-          copyButton('Kopieren', () => text),
-          h('button', { class: 'small', type: 'button', onclick: () => more(p) }, 'Mehr')));
-    })),
+    h('ul', { class: 'people' }, state.people.map((p) => h('li', { class: p.status },
+      h('p', { class: 'who' }, h('b', {}, p.name), h('span', { class: 'state' }, STATE[p.status])),
+      h('button', { class: 'small', type: 'button', 'aria-label': `Mehr zu ${p.name}`, onclick: () => more(p) }, 'Mehr')))),
   ];
 }
 
 function more(p: Person): void {
+  const text = inviteText(p.name, location.origin, p.code);
   const go = (label: string, then: (p: Person) => void): HTMLElement =>
     h('button', { class: 'small', type: 'button', onclick: () => { close(); then(p); } }, label);
   box.setAttribute('aria-label', p.name);
   box.replaceChildren(
     h('button', { class: 'x', type: 'button', 'aria-label': 'Schließen', onclick: close }, icon('close')),
     h('div', { class: 'in' },
-      h('h2', {}, p.name), h('p', { class: 'code' }, `Code ${p.code}`),
-      h('div', { class: 'row' }, go('Umbenennen', askRename), go('Neuer Code', askCode), go('Rausnehmen', askRemove))));
+      h('h2', {}, p.name),
+      h('p', {}, `Mit dem eigenen Link kommt ${p.name} auch auf einem anderen Handy wieder an die Bestellung.`), h('p', { class: 'code' }, `Code ${p.code}`),
+      h('div', { class: 'row' },
+        h('a', { class: 'small fill', href: whatsappLink(text), target: '_blank', rel: 'noopener noreferrer' }, 'WhatsApp'),
+        copyButton('Kopieren', () => text)),
+      h('div', { class: 'row rest' }, go('Umbenennen', askRename), go('Neuer Code', askCode), go('Rausnehmen', askRemove))));
   box.showModal();
 }
 
 /** What could still make the order wrong. */
 function warnings(): Child {
-  const missing = only('missing'), broken = only('broken');
+  const broken = only('broken');
   return [
     broken.length > 0 && h('p', { class: 'banner bad' }, `Passt nicht mehr zur Karte und ist hier nicht dabei: ${names(broken)}`),
-    state.open && h('p', { class: 'banner' }, 'Die Bestellung ist noch offen, hier kann sich noch was ändern.', missing.length > 0 && ` Es fehlen noch: ${names(missing)}`),
+    state.open && h('p', { class: 'banner' }, 'Die Bestellung ist noch offen, hier kann sich noch was ändern. ', missingText()),
   ];
 }
 
@@ -188,14 +213,20 @@ function render(): void {
   document.title = `Bestellung ${state.title}`;
   const tab = (id: typeof view, label: string): HTMLElement =>
     h('button', { type: 'button', class: view === id && 'on', 'aria-current': view === id && 'page', onclick: () => { view = id; render(); scrollTo(0, 0); } }, label);
-  const count = (status: Status, label: string): HTMLElement => h('li', {}, h('b', {}, only(status).length), label);
+  const count = (n: number, label: string): HTMLElement => h('li', {}, h('b', {}, n), label);
+  const missing = missingCount();
+  const about = [
+    state.closesAt && (state.open ? `Bis ${deadlineText(state.closesAt)}.` : state.late ? `Die Frist war ${deadlineText(state.closesAt)}.` : ''),
+    state.expected && `${answered()} von ${state.expected} haben geantwortet.`,
+  ].filter(Boolean).join(' ');
   app.replaceChildren(
     h('header', { class: 'top' }, h('div', { class: 'wrap' },
       h('p', { class: 'evening' }, state.title),
       h('div', { class: 'topline' },
         h('h1', {}, state.open ? 'Bestellung ist offen' : 'Bestellung ist zu'),
         h('button', { class: 'link', type: 'button', onclick: state.open ? askClose : askOpen }, state.open ? 'Schließen' : 'Wieder öffnen')),
-      h('ul', { class: 'counts' }, count('order', 'bestellt'), count('none', 'ohne Essen'), count('missing', only('missing').length === 1 ? 'fehlt noch' : 'fehlen noch')),
+      about && h('p', { class: 'about' }, about),
+      h('ul', { class: 'counts' }, count(only('order').length, 'bestellt'), count(only('none').length, 'ohne Essen'), count(missing, missing === 1 ? 'fehlt noch' : 'fehlen noch')),
       h('nav', { class: 'views' }, tab('people', 'Leute'), tab('order', 'Bestellung'), tab('gets', 'Wer bekommt was')))),
     h('main', { class: 'wrap view' }, view === 'people' ? peopleView() : view === 'order' ? orderView() : getsView()));
 }

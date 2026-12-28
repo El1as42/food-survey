@@ -12,6 +12,7 @@ import { mkdirSync, mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { chromium, webkit, type BrowserContext, type Page } from 'playwright';
+import { deadlineText, fromInput, toInput } from '../src/shared/deadline.ts';
 
 const engine = process.argv[2] === 'webkit' ? 'webkit' : 'chromium';
 const live = process.argv[3]?.replace(/\/$/, '');
@@ -103,7 +104,7 @@ async function removeAll(p: Page): Promise<void> {
   for (const name of NAMES) {
     const row = p.locator('.people > li').filter({ has: p.getByText(name, { exact: true }) });
     if (!(await row.count())) continue;
-    await row.getByRole('button', { name: 'Mehr' }).click();
+    await row.getByRole('button').click();
     await button(p, 'Rausnehmen').click();
     await p.locator('.sheet .main').click();
     await closed(p);
@@ -129,36 +130,70 @@ try {
   mayClose = (await orga.locator('.people > li').count()) === 0;
 
   await button(orga, 'Leute dazuschreiben').click();
-  await orga.locator('textarea').fill(NAMES.join('\n'));
+  await orga.locator('textarea').fill(C);
   await look(orga, 'orga-names');
   await orga.locator('.sheet .main').click();
   await closed(orga);
-  for (const name of NAMES) {
-    const href: string = (await orga.locator('.people > li').filter({ has: orga.getByText(name, { exact: true }) }).locator('a').getAttribute('href'))!;
+  const deadline = toInput(Date.now() + 86_400_000).slice(0, 11) + '16:00';
+  const until = deadlineText(fromInput(deadline)!);
+  if (!live) {
+    await button(orga, 'Titel und Frist').click();
+    await orga.getByLabel('Titel', { exact: true }).fill('Spieleabend');
+    await orga.getByLabel('Bestellen geht bis').fill(deadline);
+    await orga.getByLabel('Wie viele kommen?').fill('31');
+    await orga.locator('.sheet .main').click();
+    assert(await orga.locator('.sheet[open]').isVisible(), 'More than 30 people must be refused');
+    await orga.getByLabel('Wie viele kommen?').fill('20');
+    await look(orga, 'orga-title');
+    await orga.locator('.sheet .main').click();
+    await closed(orga);
+    await sees(orga, `Bis ${until}. 0 von 20 haben geantwortet.`);
+    assert.equal(await orga.locator('.counts li').last().innerText(), '20\nfehlen noch');
+  }
+  const shared = new URL((await orga.locator('.share a').getAttribute('href'))!).searchParams.get('text')!;
+  assert(shared.startsWith(`Hi zusammen, sucht euch hier euer Essen aus:\n${base}`), shared);
+  if (!live) assert(shared.endsWith(`\nBestellen geht bis ${until}.`), shared);
+  clean(shared.replace(base, ''), 'WhatsApp group');
+  await look(orga, 'orga-people');
+  say('one link for everybody, deadline and expected number');
+
+  // ---- first guest
+  const pocket = await phone();
+  let p = await open(pocket, '/');
+  await p.locator('#name').waitFor();
+  if (!live) await sees(p, `Bestellen geht bis ${until}.`);
+  await look(p, 'join');
+  await button(p, 'Los').click();
+  await sees(p, 'Schreib erst einen Namen rein.');
+  await p.locator('#name').fill(` ${A} `);
+  await button(p, 'Los').click();
+  await sees(p, `Hallo ${A}, was willst du essen?`);
+  await p.reload();
+  await sees(p, `Hallo ${A}, was willst du essen?`);
+  say('typing a name is enough');
+
+  // The second phone of the same person, with the link the organiser sends
+  await orga.reload();
+  const link = async (name: string): Promise<string> => {
+    await orga!.locator('.people > li').filter({ has: orga!.getByText(name, { exact: true }) }).getByRole('button').click();
+    const href: string = (await orga!.locator('.sheet a').getAttribute('href'))!;
+    await orga!.locator('.x').click();
     assert(href.startsWith('https://wa.me/?text=') && href.includes('%23') && !href.includes('#'), href);
     const text = new URL(href).searchParams.get('text')!;
     const code = /\/#([A-Z0-9]{6})\n/.exec(text)![1]!;
     assert.equal(text, `Hi ${name}, hier kannst du dir dein Essen aussuchen:\n${base}/#${code}\nFalls der Link nicht geht, gib auf der Seite den Code ${code} ein.`);
     clean(text.replace(base, ''), 'WhatsApp');
-    codes.set(name, code);
-  }
-  await look(orga, 'orga-people');
-  say('people added, WhatsApp message is right');
-
-  if (!live) {
-    await button(orga, 'Titel und Frist').click();
-    await orga.getByLabel('Titel').fill('Spieleabend');
-    await orga.getByLabel('Bis wann').fill('Bitte bis Freitag 18 Uhr');
-    await look(orga, 'orga-title');
-    await orga.locator('.sheet .main').click();
-    await closed(orga);
-  }
-
-  // ---- first guest
-  const pocket = await phone();
-  let p = await open(pocket, '/');
-  await button(p, 'Los').waitFor();
-  await look(p, 'login');
+    return code;
+  };
+  codes.set(A, await link(A));
+  const other = await phone();
+  p = await open(other, '/');
+  await p.locator('#name').fill(A.toUpperCase());
+  await button(p, 'Los').click();
+  await sees(p, 'gibt es schon. Schreib noch deinen Nachnamen dazu.');
+  await look(p, 'name-taken');
+  await button(p, 'Ich habe einen Code').click();
+  await look(p, 'code');
   await p.locator('#code').fill('AAAAAA');
   await button(p, 'Los').click();
   await sees(p, 'Den Code kenne ich nicht. Schau nochmal in WhatsApp nach.');
@@ -168,7 +203,7 @@ try {
   await button(p, 'Los').click();
   await sees(p, `Hallo ${A}, was willst du essen?`);
   await p.close();
-  p = await open(pocket, `/#${codes.get(A)}`);
+  p = await open(other, `/#${codes.get(A)}`);
   await p.locator('.dish').first().waitFor();
   assert.equal(p.url(), `${base}/`);
   await p.reload();
@@ -301,6 +336,22 @@ try {
   await p.locator('.x').click();
   await closed(p);
 
+  // ---- a second name in the same browser
+  await p.reload();
+  await sees(p, 'Ist notiert.');
+  await button(p, 'Für noch jemanden bestellen').click();
+  await sees(p, 'Für wen noch?');
+  await look(p, 'join-another');
+  await p.locator('#name').fill(B);
+  await button(p, 'Los').click();
+  await sees(p, `Hallo ${B}`);
+  await look(p, 'two-names');
+  await p.locator('.mine button', { hasText: A }).click();
+  await sees(p, `Das hast du bestellt, ${A}:`);
+  await look(p, 'two-names-done');
+  await orga.reload();
+  codes.set(B, await link(B));
+
   // ---- another code while the page is still open
   await p.evaluate((code) => { location.hash = code; }, codes.get(B)!);
   await sees(p, `Hallo ${B}`);
@@ -311,7 +362,22 @@ try {
   await p.locator('.sheet .main').click();
   await sees(p, 'Alles klar, du isst nicht mit.');
   await look(p, 'not-eating-done');
-  say('the new code wins, not eating is saved');
+  say('two names in one browser, the new code wins, not eating is saved');
+
+  // ---- a name from the list, typed by its owner
+  const third = await phone();
+  const c = await open(third, '/');
+  await c.locator('#name').fill(C.toLowerCase());
+  await button(c, 'Los').click();
+  await sees(c, `Hallo ${C}`);
+  // How it looks after the deadline
+  const now = await c.evaluate(() => fetch('/api/me').then((r) => r.json() as Promise<object>));
+  await c.route('**/api/me', (r) => r.fulfill({ json: { ...now, open: false, late: true } }));
+  await c.reload();
+  await sees(c, 'Die Zeit ist um.');
+  await look(c, 'late');
+  await third.close();
+  say('a name from the list is taken over');
 
   // ---- close
   await orga.reload();
@@ -330,7 +396,7 @@ try {
     await button(p, 'Änderung abschicken').click();
     await sees(p, 'Die Bestellung ist raus.');
     await sees(p, 'Das hier hast du genommen:');
-    assert.equal(await p.locator('button:visible').count(), 0);
+    assert.equal(await p.locator('main button:visible').count(), 0);
     await look(p, 'closed');
     say('closed: missing people are named, guests can only read');
   } else await orga.locator('.x').click();
@@ -357,7 +423,7 @@ try {
 
   // ---- new code
   await orga.locator('.views button').first().click();
-  await orga.locator('.people > li').filter({ has: orga.getByText(A, { exact: true }) }).getByRole('button', { name: 'Mehr' }).click();
+  await orga.locator('.people > li').filter({ has: orga.getByText(A, { exact: true }) }).getByRole('button').click();
   await look(orga, 'orga-more');
   await button(orga, 'Neuer Code').click();
   await look(orga, 'orga-new-code');

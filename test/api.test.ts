@@ -24,7 +24,7 @@ class Phone {
     });
     const cookie = res.headers.get('Set-Cookie');
     const data = await res.json<T & ApiError>();
-    if (path === 'login' && res.ok) this.id = (data as unknown as GuestState).id;
+    if (['login', 'join', 'switch'].includes(path) && res.ok) this.id = (data as unknown as GuestState).id;
     if (cookie) { const [pair] = cookie.split(';'); const at = pair!.indexOf('='); this.cookies.set(pair!.slice(0, at), pair!.slice(at + 1)); }
     return { status: res.status, data, cookie };
   }
@@ -35,7 +35,7 @@ const HUNDRED = { nr: 81, size: 'gross' };
 let orga: Phone;
 
 beforeEach(async () => {
-  await env.DB.batch(['DELETE FROM people', 'DELETE FROM wrong_codes', "UPDATE settings SET open = 1, title = 'Test', deadline = ''"].map((q) => env.DB.prepare(q)));
+  await env.DB.batch(['DELETE FROM people', 'DELETE FROM wrong_codes', "UPDATE settings SET open = 1, title = 'Test', closes_at = NULL, expected = 0"].map((q) => env.DB.prepare(q)));
   orga = new Phone();
   await orga.ask('POST', 'orga/login', { code: env.ORGA_SECRET });
 });
@@ -176,12 +176,14 @@ describe('ordering', () => {
     await insert();
     await expect(insert()).rejects.toThrow(/UNIQUE/);
   });
-  it('never saves under another name when a second code was opened meanwhile', async () => {
-    const a = await invite('Anna'), b = await invite('Ben');
+  it('saves for the person the page shows, also when a second code was opened meanwhile', async () => {
+    const a = await invite('Anna'), b = await invite('Ben'), c = await invite('Carla');
     await a.phone.ask('POST', 'login', { code: b.code });
-    const r = await a.phone.ask('PUT', 'order', { id: a.id, items: [FRIES] });
+    expect((await a.phone.ask('PUT', 'order', { id: a.id, items: [FRIES] })).data.name).toBe('Anna');
+    expect((await state()).people.map((p) => p.status)).toEqual(['order', 'missing', 'missing']);
+    const r = await a.phone.ask('PUT', 'order', { id: c.id, items: [FRIES] });
     expect([r.status, r.data.reason]).toEqual([409, 'other']);
-    expect(merged(await state()).count).toBe(0);
+    expect(merged(await state()).count).toBe(1);
   });
   it('ends up with one complete order when two arrive at once', async () => {
     const { phone } = await invite('Anna');
@@ -221,11 +223,15 @@ describe('the organiser', () => {
     expect(s.people.map((p) => [p.name, p.total, p.items.length])).toEqual([['Anna', 1100, 2], ['Ben', 400, 1]]);
     expect(s.people.reduce((n, p) => n + p.total, 0)).toBe(merged(s).total);
   });
-  it('sets title and deadline for the guests', async () => {
+  it('sets title, deadline and how many are coming', async () => {
     const { phone } = await invite('Anna');
-    await orga.ask('PUT', 'orga/settings', { title: ' Spieleabend ', deadline: 'Bitte bis Freitag 18 Uhr' });
-    expect((await phone.ask('GET', 'me')).data).toMatchObject({ title: 'Spieleabend', deadline: 'Bitte bis Freitag 18 Uhr' });
-    expect((await orga.ask('PUT', 'orga/settings', { title: ' ' })).status).toBe(422);
+    const closesAt = Date.now() + 3600_000;
+    const s = await orga.ask<OrgaState>('PUT', 'orga/settings', { title: ' Spieleabend ', closesAt, expected: 20 });
+    expect(s.data).toMatchObject({ title: 'Spieleabend', closesAt, expected: 20, open: true, late: false });
+    expect((await phone.ask('GET', 'me')).data).toMatchObject({ title: 'Spieleabend', closesAt, open: true });
+    for (const wrong of [{ title: ' ' }, { title: 'x', closesAt: Date.now() - 1000 }, { title: 'x', closesAt: 'morgen' }, { title: 'x', expected: 31 }, { title: 'x', expected: -1 }]) {
+      expect((await orga.ask('PUT', 'orga/settings', wrong)).status).toBe(422);
+    }
   });
   it('is told when a saved order no longer fits the menu', async () => {
     const { id, phone } = await invite('Anna');
@@ -233,5 +239,122 @@ describe('the organiser', () => {
     const s = await state();
     expect([s.people[0]!.status, merged(s).count]).toEqual(['broken', 0]);
     expect((await phone.ask('GET', 'me')).data.order).toBeNull();
+  });
+});
+
+describe('joining with a name', () => {
+  const join = async (name: string, phone = new Phone()) => ({ phone, r: await phone.ask('POST', 'join', { name }) });
+  const count = async (): Promise<number> => (await state()).people.length;
+
+  it('puts somebody on the list and remembers them', async () => {
+    const { phone, r } = await join('  Anna ');
+    expect(r.data).toMatchObject({ name: 'Anna', order: null, mine: [{ name: 'Anna' }] });
+    expect((await phone.ask('PUT', 'order', { items: [FRIES] })).status).toBe(200);
+    expect((await phone.ask('GET', 'me')).data).toMatchObject({ name: 'Anna', order: { items: [{ nr: 170 }] } });
+    // The organiser can still send a link of their own for another phone.
+    const { code } = (await state()).people[0]!;
+    expect((await new Phone().ask('POST', 'login', { code })).data.order!.items).toHaveLength(1);
+  });
+  it('shows title and deadline before anybody has typed a name', async () => {
+    const r = await new Phone().ask('GET', 'me');
+    expect([r.status, r.data.evening]).toEqual([401, { title: 'Test', open: true, late: false, closesAt: null }]);
+  });
+  it('never lets a second Anna into the order of the first', async () => {
+    const first = await join('Anna');
+    await first.phone.ask('PUT', 'order', { items: [FRIES] });
+    const second = await join('ANNA');
+    expect([second.r.status, second.r.data.error]).toEqual([422, expect.stringContaining('ANNA gibt es schon. Schreib noch deinen Nachnamen dazu.')]);
+    // Also not while the first one is still choosing.
+    await join('Ben');
+    expect((await join('ben')).r.status).toBe(422);
+    expect(await count()).toBe(2);
+  });
+  it('hands over a name the organiser has written down, but only once', async () => {
+    await orga.ask('POST', 'orga/people', { names: ['Carla'] });
+    const { r } = await join('carla');
+    expect(r.data.name).toBe('Carla');
+    expect(await count()).toBe(1);
+    expect((await join('Carla')).r.status).toBe(422);
+  });
+  it('does not hand over a name that is used with its own link', async () => {
+    await invite('Anna');
+    expect((await join('Anna')).r.status).toBe(422);
+  });
+  it('allows three names in one browser and keeps their orders apart', async () => {
+    const { phone, r } = await join('Anna');
+    const anna = r.data.id;
+    await phone.ask('PUT', 'order', { items: [FRIES] });
+    expect((await phone.ask('POST', 'join', { name: 'Oma' })).data).toMatchObject({ name: 'Oma', order: null });
+    await phone.ask('PUT', 'order', { items: [HUNDRED] });
+    expect((await phone.ask('POST', 'join', { name: 'Opa' })).data.mine.map((p) => p.name)).toEqual(['Anna', 'Oma', 'Opa']);
+    const fourth = await phone.ask('POST', 'join', { name: 'Hund' });
+    expect([fourth.status, fourth.data.error]).toEqual([422, 'Mehr als drei Namen gehen von einem Handy aus nicht.']);
+    // A name this browser already has just leads back to it.
+    expect((await phone.ask('POST', 'join', { name: 'oma' })).data).toMatchObject({ name: 'Oma', order: { items: [{ nr: 81 }] } });
+    expect((await phone.ask('POST', 'switch', { id: anna })).data).toMatchObject({ name: 'Anna', order: { items: [{ nr: 170 }] } });
+    expect((await phone.ask('GET', 'me')).data.name).toBe('Anna');
+    expect(await count()).toBe(3);
+  });
+  it('makes room again when the organiser removes a name', async () => {
+    const { phone } = await join('Anna');
+    await phone.ask('POST', 'join', { name: 'Oma' });
+    await phone.ask('POST', 'join', { name: 'Opa' });
+    const opa = (await state()).people.find((p) => p.name === 'Opa')!;
+    await orga.ask('DELETE', `orga/people/${opa.id}`);
+    expect((await phone.ask('GET', 'me')).data.mine).toHaveLength(2);
+    expect((await phone.ask('POST', 'join', { name: 'Tante' })).status).toBe(200);
+  });
+  it('only switches to names of the same browser', async () => {
+    const { phone } = await join('Anna'), other = await join('Ben');
+    expect((await phone.ask('POST', 'switch', { id: other.r.data.id })).status).toBe(404);
+    expect(JSON.stringify((await phone.ask('GET', 'me')).data)).not.toContain('Ben');
+  });
+  it('stops at thirty names, also when many come at once', async () => {
+    await orga.ask('POST', 'orga/people', { names: Array.from({ length: 25 }, (_, i) => `Gast ${i}`) });
+    const all = await Promise.all(Array.from({ length: 9 }, (_, i) => join(`Neu ${i}`)));
+    expect(all.filter((x) => x.r.status === 200)).toHaveLength(5);
+    expect(all.find((x) => x.r.status !== 200)!.r.data.error).toContain('Die Liste ist voll');
+    expect(await count()).toBe(30);
+    expect((await orga.ask('POST', 'orga/people', { names: ['Noch einer'] })).data.error).toBe('Mehr als 30 Namen passen nicht auf die Liste.');
+    // A name that is already on the list still works.
+    expect((await join('Gast 3')).r.status).toBe(200);
+  });
+  it('refuses empty and endless names', async () => {
+    for (const name of ['', '   ', 'x'.repeat(41)]) expect((await join(name)).r.status).toBe(422);
+    expect(await count()).toBe(0);
+  });
+});
+
+describe('the deadline', () => {
+  const passed = () => env.DB.prepare('UPDATE settings SET closes_at = ?').bind(Date.now() - 1000).run();
+
+  it('closes everything by itself', async () => {
+    const { phone } = await invite('Anna');
+    await phone.ask('PUT', 'order', { items: [FRIES] });
+    await passed();
+    for (const body of [{ items: [HUNDRED] }, { eating: false }]) {
+      const r = await phone.ask('PUT', 'order', body);
+      expect([r.status, r.data.reason, r.data.error]).toEqual([409, 'closed', 'Die Zeit ist um. Hier geht leider nichts mehr.']);
+    }
+    expect((await phone.ask('GET', 'me')).data).toMatchObject({ open: false, late: true, order: { items: [{ nr: 170 }] } });
+    expect((await new Phone().ask('POST', 'join', { name: 'Spät' })).data.reason).toBe('closed');
+    expect(await state()).toMatchObject({ open: false, late: true });
+  });
+  it('can be moved, and goes away when the organiser opens again', async () => {
+    const { phone } = await invite('Anna');
+    await passed();
+    const old = (await state()).closesAt;
+    // Changing only the title is fine although the deadline is over.
+    expect((await orga.ask<OrgaState>('PUT', 'orga/settings', { title: 'Neu', closesAt: old })).data).toMatchObject({ title: 'Neu', late: true });
+    expect((await orga.ask<OrgaState>('PUT', 'orga/settings', { title: 'Neu', closesAt: Date.now() + 60_000 })).data.open).toBe(true);
+    expect((await phone.ask('PUT', 'order', { items: [FRIES] })).status).toBe(200);
+    await passed();
+    expect((await orga.ask<OrgaState>('PUT', 'orga/open', { open: true })).data).toMatchObject({ open: true, late: false, closesAt: null });
+  });
+  it('stays when the organiser closes early and opens again', async () => {
+    const closesAt = Date.now() + 60_000;
+    await orga.ask('PUT', 'orga/settings', { title: 'Test', closesAt });
+    expect((await orga.ask<OrgaState>('PUT', 'orga/open', { open: false })).data).toMatchObject({ open: false, late: false, closesAt });
+    expect((await orga.ask<OrgaState>('PUT', 'orga/open', { open: true })).data).toMatchObject({ open: true, closesAt });
   });
 });

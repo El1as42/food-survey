@@ -1,8 +1,9 @@
-import type { ApiError, GuestState, OrgaState, Person, Status } from '../shared/api.ts';
+import type { ApiError, Evening, GuestState, OrgaState, Person, Status } from '../shared/api.ts';
 import { newCode } from '../shared/codes.ts';
+import { LIMITS, tooManyNames, tooManyPeople } from '../shared/limits.ts';
 import { checkItem, checkOrder, tidy, totalOf, type Item } from '../shared/order.ts';
 import {
-  countWrong, currentGuest, findByCode, guestCookie, isOrga, isOrgaSecret, mustWait, orgaCookie, type GuestRow,
+  countWrong, currentGuests, findByCode, guestCookie, inFront, isOrga, isOrgaSecret, mustWait, orgaCookie, type GuestRow,
 } from './auth.ts';
 
 const MAX_BODY = 20_000;
@@ -13,7 +14,9 @@ const fail = (status: number, error: string, reason?: ApiError['reason']): Respo
 
 const WRONG_CODE = 'Den Code kenne ich nicht. Schau nochmal in WhatsApp nach.';
 const WAIT = 'Das waren zu viele falsche Codes. Warte kurz und versuch es dann nochmal.';
-const CLOSED = 'Die Bestellung ist schon raus. Ändern geht leider nicht mehr.';
+const CLOSED = 'Die Bestellung ist schon raus. Hier geht leider nichts mehr.';
+const LATE = 'Die Zeit ist um. Hier geht leider nichts mehr.';
+const NAME_MAX = 40;
 
 type Body = Record<string, unknown>;
 
@@ -29,11 +32,17 @@ async function readBody(req: Request): Promise<Body | null> {
   }
 }
 
-interface SettingsRow { title: string; deadline: string; open: number }
+interface SettingsRow { title: string; open: number; closes_at: number | null; expected: number }
 interface OrderRow { eating: number; items: string; rev: number }
 
 const settings = async (env: Env): Promise<SettingsRow> =>
-  (await env.DB.prepare('SELECT title, deadline, open FROM settings WHERE id = 1').first<SettingsRow>())!;
+  (await env.DB.prepare('SELECT title, open, closes_at, expected FROM settings WHERE id = 1').first<SettingsRow>())!;
+
+function evening(s: SettingsRow): Evening {
+  const passed = s.closes_at !== null && s.closes_at <= Date.now();
+  return { title: s.title, open: s.open === 1 && !passed, late: s.open === 1 && passed, closesAt: s.closes_at };
+}
+const closed = (e: Evening): Response => fail(409, e.late ? LATE : CLOSED, 'closed');
 
 /** Saved items, checked again. Null when the menu has changed and something no longer fits. */
 function readItems(raw: string): Item[] | null {
@@ -46,23 +55,57 @@ function readItems(raw: string): Item[] | null {
   return items;
 }
 
-async function guestState(env: Env, p: GuestRow): Promise<GuestState> {
+async function guestState(env: Env, p: GuestRow, guests: GuestRow[]): Promise<GuestState> {
   const [s, o] = await Promise.all([
     settings(env),
     env.DB.prepare('SELECT eating, items, rev FROM orders WHERE person_id = ?').bind(p.id).first<OrderRow>(),
   ]);
   const items = o ? readItems(o.items) : null;
   return {
-    id: p.id, name: p.name, title: s.title, deadline: s.deadline, open: s.open === 1,
+    ...evening(s), id: p.id, name: p.name,
     order: o && items ? { eating: o.eating === 1, items } : null,
     rev: o?.rev ?? 0,
+    mine: guests.map((g) => ({ id: g.id, name: g.name })).sort((a, b) => a.id - b.id),
   };
 }
 
-async function saveOrder(env: Env, p: GuestRow, body: Body): Promise<Response> {
-  // The page says whose order it shows. If another code was opened in a second
-  // tab, the cookie belongs to somebody else by now and nothing may be saved.
-  if (body.id !== p.id) return fail(409, `Hier ist inzwischen ${p.name} angemeldet. Schau nochmal drüber.`, 'other');
+/** Logs the browser in as `p` and keeps the others it already knows. */
+async function welcome(req: Request, env: Env, p: GuestRow, guests: GuestRow[]): Promise<Response> {
+  const all = inFront(p, guests);
+  return json(await guestState(env, p, all), 200, { 'Set-Cookie': await guestCookie(req, env, all) });
+}
+
+/** Somebody types their name on the first page. */
+async function join(req: Request, env: Env, body: Body): Promise<Response> {
+  const name = typeof body.name === 'string' ? tidy(body.name) : '';
+  if (!name) return fail(422, 'Schreib erst deinen Namen rein.', 'invalid');
+  if (name.length > NAME_MAX) return fail(422, 'Der Name ist zu lang.', 'invalid');
+  const guests = await currentGuests(req, env);
+  const again = guests.find((g) => nameKey(g.name) === nameKey(name));
+  if (again) return welcome(req, env, again, guests);
+  if (guests.length >= LIMITS.names) return fail(422, tooManyNames(), 'invalid');
+  const now = evening(await settings(env));
+  if (!now.open) return closed(now);
+
+  // A name the organiser has put on the list and nobody has used yet.
+  const waiting = await env.DB.prepare('UPDATE people SET claimed = 1 WHERE name_key = ? AND claimed = 0 RETURNING id, name, code').bind(nameKey(name)).first<GuestRow>();
+  if (waiting) return welcome(req, env, waiting, guests);
+  try {
+    const p = await withNewCode(() => env.DB.prepare(`
+      INSERT INTO people (name, name_key, code, claimed) SELECT ?1, ?2, ?3, 1 WHERE (SELECT count(*) FROM people) < ?4 RETURNING id, name, code`)
+      .bind(name, nameKey(name), newCode(), LIMITS.people).first<GuestRow>());
+    return p ? welcome(req, env, p, guests) : fail(422, 'Die Liste ist voll. Schreib mir kurz, dann finden wir was.', 'invalid');
+  } catch (e) {
+    if (!isUnique(e, 'people.name_key')) throw e;
+    return fail(422, `${name} gibt es schon. Schreib noch deinen Nachnamen dazu. Oder warst du das selbst? Dann sag mir kurz Bescheid, ich schicke dir deinen Link.`, 'invalid');
+  }
+}
+
+async function saveOrder(req: Request, env: Env, guests: GuestRow[], body: Body): Promise<Response> {
+  // The page says whose order it shows. That way two tabs with two names can't
+  // mix up their orders.
+  const p = guests.find((g) => g.id === body.id);
+  if (!p) return fail(409, `Hier ist inzwischen ${guests[0]!.name} angemeldet. Schau nochmal drüber.`, 'other');
   let items: Item[] = [];
   const eating = body.eating !== false;
   if (eating) {
@@ -74,13 +117,14 @@ async function saveOrder(env: Env, p: GuestRow, body: Body): Promise<Response> {
   // slip in after ordering was closed or the person got a new code.
   const done = await env.DB.prepare(`
     INSERT INTO orders (person_id, eating, items)
-    SELECT p.id, ?2, ?3 FROM people p, settings s WHERE p.id = ?1 AND p.code = ?4 AND s.open = 1
+    SELECT p.id, ?2, ?3 FROM people p, settings s WHERE p.id = ?1 AND p.code = ?4 AND s.open = 1 AND (s.closes_at IS NULL OR s.closes_at > ?5)
     ON CONFLICT (person_id) DO UPDATE SET eating = excluded.eating, items = excluded.items, rev = rev + 1`)
-    .bind(p.id, eating ? 1 : 0, JSON.stringify(items), p.code).run();
+    .bind(p.id, eating ? 1 : 0, JSON.stringify(items), p.code, Date.now()).run();
   if (done.meta.changes !== 1) {
-    return (await settings(env)).open ? fail(401, WRONG_CODE, 'login') : fail(409, CLOSED, 'closed');
+    const now = evening(await settings(env));
+    return now.open ? fail(401, WRONG_CODE, 'login') : closed(now);
   }
-  return json(await guestState(env, p));
+  return welcome(req, env, p, guests);
 }
 
 async function orgaState(env: Env): Promise<OrgaState> {
@@ -95,10 +139,9 @@ async function orgaState(env: Env): Promise<OrgaState> {
     return { id: r.id, name: r.name, code: r.code, status, total: totalOf(items ?? []), items: items ?? [] };
   });
   people.sort((a, b) => a.name.localeCompare(b.name, 'de'));
-  return { title: s.title, deadline: s.deadline, open: s.open === 1, people };
+  return { ...evening(s), expected: s.expected, people };
 }
 
-const NAME_MAX = 40;
 const nameKey = (name: string): string => name.toLocaleLowerCase('de');
 const taken = (name: string): string => `${name} steht schon auf der Liste. Nimm einen anderen Namen, damit ihr euch nicht verwechselt.`;
 const isUnique = (e: unknown, what: string): boolean => e instanceof Error && e.message.includes('UNIQUE') && e.message.includes(what);
@@ -125,6 +168,7 @@ async function addPeople(env: Env, body: Body): Promise<Response> {
     if (seen.has(nameKey(n))) return fail(422, taken(n), 'invalid');
     seen.add(nameKey(n));
   }
+  if (seen.size > LIMITS.people) return fail(422, tooManyPeople(), 'invalid');
   await withNewCode(() => env.DB.batch(names.map((n) =>
     env.DB.prepare('INSERT INTO people (name, name_key, code) VALUES (?, ?, ?)').bind(n, nameKey(n), newCode()))));
   return json(await orgaState(env));
@@ -159,15 +203,23 @@ async function orga(req: Request, env: Env, path: string, body: Body): Promise<R
       await withNewCode(() => env.DB.prepare('UPDATE people SET code = ? WHERE id = ?').bind(newCode(), id).run());
       break;
     case 'PUT settings': {
-      const title = typeof body.title === 'string' ? tidy(body.title) : '', deadline = typeof body.deadline === 'string' ? tidy(body.deadline) : '';
+      const title = typeof body.title === 'string' ? tidy(body.title) : '';
+      const closesAt = body.closesAt ?? null, expected = body.expected ?? 0;
       if (!title) return fail(422, 'Ohne Titel geht es nicht.', 'invalid');
-      if (title.length > 60 || deadline.length > 120) return fail(422, 'Das ist zu lang.', 'invalid');
-      await env.DB.prepare('UPDATE settings SET title = ?, deadline = ? WHERE id = 1').bind(title, deadline).run();
+      if (title.length > 60) return fail(422, 'Der Titel ist zu lang.', 'invalid');
+      if (closesAt !== null && !Number.isSafeInteger(closesAt)) return fail(422, 'Den Zeitpunkt gibt es nicht.', 'invalid');
+      if (!Number.isSafeInteger(expected) || (expected as number) < 0) return fail(422, 'Schreib eine Zahl rein, wie viele kommen.', 'invalid');
+      if ((expected as number) > LIMITS.people) return fail(422, tooManyPeople(), 'invalid');
+      // An old deadline may stay when only the title changes.
+      if (closesAt !== null && (closesAt as number) <= Date.now() && closesAt !== (await settings(env)).closes_at) return fail(422, 'Der Zeitpunkt ist schon vorbei.', 'invalid');
+      await env.DB.prepare('UPDATE settings SET title = ?, closes_at = ?, expected = ? WHERE id = 1').bind(title, closesAt, expected).run();
       break;
     }
     case 'PUT open':
       if (typeof body.open !== 'boolean') return fail(400, 'Das hat nicht geklappt.');
-      await env.DB.prepare('UPDATE settings SET open = ? WHERE id = 1').bind(body.open ? 1 : 0).run();
+      // Opening again after the deadline takes the deadline away, otherwise nothing would happen.
+      await env.DB.prepare('UPDATE settings SET open = ?1, closes_at = CASE WHEN ?1 = 1 AND closes_at <= ?2 THEN NULL ELSE closes_at END WHERE id = 1')
+        .bind(body.open ? 1 : 0, Date.now()).run();
       break;
     default:
       return fail(404, 'Das gibt es hier nicht.');
@@ -193,7 +245,10 @@ async function api(req: Request, env: Env): Promise<Response> {
     if (await mustWait(req, env)) return fail(429, WAIT, 'wait');
     if (path === 'login') {
       const p = await findByCode(env, body.code);
-      if (p) return json(await guestState(env, p), 200, { 'Set-Cookie': await guestCookie(req, env, p) });
+      if (p) {
+        await env.DB.prepare('UPDATE people SET claimed = 1 WHERE id = ? AND claimed = 0').bind(p.id).run();
+        return welcome(req, env, p, await currentGuests(req, env));
+      }
     } else if (await isOrgaSecret(env, body.code)) {
       return json(await orgaState(env), 200, { 'Set-Cookie': await orgaCookie(req, env) });
     }
@@ -206,10 +261,15 @@ async function api(req: Request, env: Env): Promise<Response> {
     return orga(req, env, path.slice(5), body);
   }
 
-  const guest = await currentGuest(req, env);
-  if (!guest) return fail(401, 'Gib erst deinen Code ein.', 'login');
-  if (path === 'me' && req.method === 'GET') return json(await guestState(env, guest));
-  if (path === 'order' && req.method === 'PUT') return saveOrder(env, guest, body);
+  if (path === 'join' && req.method === 'POST') return join(req, env, body);
+  const guests = await currentGuests(req, env), guest = guests[0];
+  if (!guest) return json({ error: 'Schreib erst deinen Namen rein.', reason: 'login', evening: evening(await settings(env)) } satisfies ApiError, 401);
+  if (path === 'me' && req.method === 'GET') return json(await guestState(env, guest, guests));
+  if (path === 'order' && req.method === 'PUT') return saveOrder(req, env, guests, body);
+  if (path === 'switch' && req.method === 'POST') {
+    const p = guests.find((g) => g.id === body.id);
+    return p ? welcome(req, env, p, guests) : fail(404, 'Den Namen gibt es hier nicht mehr.');
+  }
   return fail(404, 'Das gibt es hier nicht.');
 }
 

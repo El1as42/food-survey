@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { orderText, mergeOrder } from '../src/shared/merge.ts';
 import { DISHES, GROUPS } from '../src/shared/menu.ts';
-import { inviteText, whatsappLink } from '../src/shared/texts.ts';
+import { groupText, inviteText, whatsappLink } from '../src/shared/texts.ts';
 import { wishesFor } from '../src/shared/wishes.ts';
 import { clean, randomInput } from './random.ts';
 import { Rng } from '../src/art/core.ts';
@@ -44,7 +44,14 @@ describe('wording', () => {
     expect(whatsappLink(text)).toContain('https%3A%2F%2Fessen.example%2F%23K7M4TQ');
     expect(whatsappLink(text)).not.toContain('#');
   });
+  it('writes the message for the group', () => {
+    const until = Date.UTC(2026, 11, 29, 15);
+    expect(groupText('https://essen.example', until)).toBe('Hi zusammen, sucht euch hier euer Essen aus:\nhttps://essen.example\nBestellen geht bis Dienstag, 29.12. um 16\u00a0Uhr.');
+    expect(groupText('https://essen.example', null)).toBe('Hi zusammen, sucht euch hier euer Essen aus:\nhttps://essen.example');
+    expect(groupText('https://essen.example', until)).not.toMatch(FORBIDDEN);
+  });
   it('never gives the limits away in advance', () => {
+    expect(groupText('https://essen.example', null)).not.toMatch(/20|30|zwei|drei/);
     expect(inviteText('Anna', 'https://essen.example', 'K7M4TQ')).not.toMatch(/20|zwei/);
   });
 });

@@ -1,6 +1,8 @@
 import { drawDish } from '../art/dish.ts';
-import type { GuestState } from '../shared/api.ts';
+import type { Evening, GuestState } from '../shared/api.ts';
 import { cleanCode } from '../shared/codes.ts';
+import { deadlineText } from '../shared/deadline.ts';
+import { LIMITS } from '../shared/limits.ts';
 import { describe } from '../shared/merge.ts';
 import { CATEGORIES, DISHES, dishByNr, GROUPS, MEAT_TWIN, SIZE_NAME, sizesOf, type Dish, type GroupId, type Size } from '../shared/menu.ts';
 import { euro } from '../shared/money.ts';
@@ -112,6 +114,38 @@ sheet.addEventListener('click', (e) => { if (e.target === sheet) closeSheet(); }
 
 // ------------------------------------------------------------------ login
 
+/** The first page of the shared link, and the same again for the next name in this browser. */
+function showJoin(now?: Evening, another = false): void {
+  if (sheet.open) closeSheet();
+  document.title = now?.title ?? 'Was willst du essen?';
+  const input = h('input', { class: 'plain', id: 'name', name: 'name', autocomplete: another ? 'off' : 'given-name', autocapitalize: 'words', spellcheck: 'false', enterkeyhint: 'go', maxlength: 40, 'aria-describedby': 'name-error' });
+  const message = h('p', { class: 'error', id: 'name-error', role: 'alert' });
+  const button = h('button', { class: 'main', type: 'submit' }, 'Los');
+  const shut = now && !now.open;
+  app.replaceChildren(h('main', { class: 'login' },
+    h('img', { src: '/icon.svg', alt: '', width: 240, height: 200 }),
+    now && h('p', { class: 'which' }, now.title),
+    h('h1', {}, shut ? (now.late ? 'Die Zeit ist um.' : 'Die Bestellung ist raus.') : another ? 'Für wen noch?' : 'Was willst du essen?'),
+    shut ? h('p', { class: 'quiet' }, now.late ? 'Schreib mir schnell, vielleicht geht noch was.' : 'Hier geht leider nichts mehr.')
+      : [
+        h('form', {
+          onsubmit: async (e: Event) => {
+            e.preventDefault();
+            if (button.disabled) return;
+            if (!input.value.trim()) { message.textContent = 'Schreib erst einen Namen rein.'; input.focus(); return; }
+            button.disabled = true;
+            const r = await ask<GuestState>('POST', 'join', { name: input.value });
+            button.disabled = false;
+            if (r.ok) { enter(r.data); scrollTo(0, 0); } else message.textContent = r.error;
+          },
+        }, h('label', { for: 'name' }, another ? 'Name' : 'Wie heißt du?'), input, message, button),
+        now?.closesAt && h('p', { class: 'quiet' }, `Bestellen geht bis ${deadlineText(now.closesAt)}.`),
+      ],
+    another ? h('button', { class: 'link', type: 'button', onclick: () => enter(me) }, 'Doch nicht')
+      : h('button', { class: 'link', type: 'button', onclick: () => showLogin() }, 'Ich habe einen Code')));
+}
+
+/** For the personal link or its code, when somebody comes back on another phone. */
 function showLogin(error = '', code = ''): void {
   if (sheet.open) closeSheet();
   document.title = 'Was willst du essen?';
@@ -132,7 +166,7 @@ function showLogin(error = '', code = ''): void {
     },
     h('label', { for: 'code' }, 'Dein Code'), input, message,
     h('button', { class: 'main', type: 'submit' }, 'Los')),
-    h('p', { class: 'quiet' }, 'Den Code findest du in WhatsApp.')));
+    h('button', { class: 'link', type: 'button', onclick: () => { cleanAddress(); void start(); } }, 'Ich habe keinen Code')));
 }
 
 async function login(code: string): Promise<void> {
@@ -150,6 +184,7 @@ async function login(code: string): Promise<void> {
 function enter(state: GuestState): void {
   if (sheet.open) closeSheet();
   me = state;
+  watchDeadline();
   restore();
   render();
   if (pick) openPick(pick);
@@ -160,7 +195,7 @@ async function start(): Promise<void> {
   if (cleanCode(code)) return login(code);
   const r = await ask<GuestState>('GET', 'me');
   if (r.ok) return enter(r.data);
-  if (r.reason === 'login') return showLogin();
+  if (r.reason === 'login') return showJoin(r.evening);
   app.replaceChildren(h('main', { class: 'login' }, h('p', { class: 'error', role: 'alert' }, r.error), h('button', { class: 'main', type: 'button', onclick: start }, 'Nochmal')));
 }
 
@@ -168,14 +203,30 @@ async function start(): Promise<void> {
 window.addEventListener('hashchange', () => { if (cleanCode(codeFromAddress())) void start(); });
 
 /** Coming back from WhatsApp: ordering may be closed by now, or another code may have been opened. */
-document.addEventListener('visibilitychange', async () => {
-  if (document.visibilityState !== 'visible' || !me) return;
+async function refresh(): Promise<void> {
+  // Nothing to refresh on the first page, and typing a name must not be interrupted.
+  if (document.visibilityState !== 'visible' || !me || app.querySelector('.login')) return;
   const r = await ask<GuestState>('GET', 'me');
-  if (!r.ok) { if (r.reason === 'login') showLogin(); return; }
+  if (!r.ok) { if (r.reason === 'login') showJoin(r.evening); return; }
   const now = r.data;
-  if (now.id !== me.id || now.rev !== me.rev || now.open !== me.open) enter(now);
-  else if (now.name !== me.name || now.title !== me.title || now.deadline !== me.deadline) { me = now; if (!sheet.open) render(); }
-});
+  if (now.id !== me.id || now.rev !== me.rev || now.open !== me.open || now.late !== me.late) enter(now);
+  else if (JSON.stringify(now) !== JSON.stringify(me)) { me = now; watchDeadline(); if (!sheet.open) render(); }
+}
+document.addEventListener('visibilitychange', refresh);
+
+let alarm = 0;
+/** Looks again when the deadline is over. The server decides, so a phone with a wrong clock does no harm. */
+function watchDeadline(): void {
+  clearTimeout(alarm);
+  if (!me.open || !me.closesAt) return;
+  const wait = Math.min(Math.max(me.closesAt - Date.now() + 1000, 20_000), 86_400_000);
+  alarm = window.setTimeout(async () => { await refresh(); watchDeadline(); }, wait);
+}
+
+async function switchTo(id: number): Promise<void> {
+  const r = await ask<GuestState>('POST', 'switch', { id });
+  if (r.ok) { enter(r.data); scrollTo(0, 0); } else void start();
+}
 
 // ------------------------------------------------------------------ pages
 
@@ -186,7 +237,10 @@ function render(): void {
   else showMenu();
 }
 
-const head = (...more: Child[]): HTMLElement => h('header', { class: 'top' }, h('div', { class: 'wrap' }, h('p', { class: 'evening' }, me.title), more));
+/** With several names in one browser, one tap leads from one to the other. */
+const mine = (): Child => me.mine.length > 1 && h('div', { class: 'mine', role: 'group', 'aria-label': 'Namen auf diesem Handy' },
+  me.mine.map((p) => h('button', { type: 'button', 'aria-pressed': p.id === me.id ? 'true' : 'false', onclick: () => { if (p.id !== me.id) void switchTo(p.id); } }, p.name)));
+const head = (...more: Child[]): HTMLElement => h('header', { class: 'top' }, h('div', { class: 'wrap' }, mine(), h('p', { class: 'evening' }, me.title), more));
 
 /** One item the way it was ordered, with everything that was chosen. */
 function itemRow(item: Item, ...more: Child[]): HTMLElement {
@@ -207,20 +261,24 @@ function showDone(): void {
   const order = me.order!;
   app.replaceChildren(
     head(h('h1', {}, order.eating ? 'Ist notiert.' : 'Alles klar, du isst nicht mit.'),
-      h('p', { class: 'deadline' }, order.eating ? 'Du kannst es noch ändern, bis wir bestellen.' : 'Falls du doch Hunger kriegst, such dir einfach was aus.')),
+      h('p', { class: 'deadline' }, order.eating
+        ? (me.closesAt ? `Du kannst es noch bis ${deadlineText(me.closesAt)} ändern.` : 'Du kannst es noch ändern, bis wir bestellen.')
+        : (me.closesAt ? `Falls du doch Hunger kriegst, geht das noch bis ${deadlineText(me.closesAt)}.` : 'Falls du doch Hunger kriegst, such dir einfach was aus.'))),
     h('main', { class: 'wrap done' },
       order.eating && [h('h2', {}, `Das hast du bestellt, ${me.name}:`), h('ul', { class: 'items' }, order.items.map((i) => itemRow(i))), sumRow(order.items)],
       h('button', { class: 'main', type: 'button', onclick: () => { choosing = true; keep(); render(); scrollTo(0, 0); } }, order.eating ? 'Ändern' : 'Doch was essen'),
-      order.eating && h('button', { class: 'link', type: 'button', onclick: askNotEating }, 'Ich esse doch nicht mit')));
+      order.eating && h('button', { class: 'link', type: 'button', onclick: askNotEating }, 'Ich esse doch nicht mit'),
+      me.mine.length < LIMITS.names && h('button', { class: 'second more', type: 'button', onclick: () => { showJoin(me, true); scrollTo(0, 0); } }, 'Für noch jemanden bestellen')));
 }
 
 function showClosed(): void {
   const order = me.order;
   const eating = !!order?.eating;
   app.replaceChildren(
-    head(h('h1', {}, 'Die Bestellung ist raus.')),
+    head(h('h1', {}, me.late ? 'Die Zeit ist um.' : 'Die Bestellung ist raus.')),
     h('main', { class: 'wrap done' },
       h('h2', {}, eating ? 'Das hier hast du genommen:' : order ? 'Du wolltest nichts essen.' : 'Von dir war leider nichts dabei.'),
+      !order && me.late && h('p', {}, 'Schreib mir schnell, vielleicht geht noch was.'),
       eating && [h('ul', { class: 'items' }, order!.items.map((i) => itemRow(i))), sumRow(order!.items)]));
 }
 
@@ -351,7 +409,7 @@ function showMenu(): void {
   bar = h('div', { class: 'bottom', role: 'status' });
   app.replaceChildren(
     head(h('h1', {}, `Hallo ${me.name}, was willst du essen?`),
-      me.deadline && h('p', { class: 'deadline' }, me.deadline),
+      me.closesAt && h('p', { class: 'deadline' }, `Bestellen geht bis ${deadlineText(me.closesAt)}.`),
       h('div', { class: 'search' }, icon('search'), search),
       h('div', { class: 'tools' },
         h('label', { class: 'toggle' }, veggieBox, h('span', {}, 'Vegetarisch')),
@@ -431,7 +489,7 @@ async function save(body: { items: Item[] } | { eating: false }, button: HTMLBut
   if (r.reason === 'closed' || r.reason === 'other' || r.reason === 'login') {
     const now = await ask<GuestState>('GET', 'me');
     if (now.ok) { enter(now.data); return; }
-    if (now.reason === 'login') { showLogin(r.reason === 'login' ? r.error : ''); return; }
+    if (now.reason === 'login') { showJoin(now.evening); return; }
   }
   error.textContent = r.error;
 }
