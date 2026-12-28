@@ -462,6 +462,24 @@ try {
   await orga.emulateMedia({ media: 'print' });
   await look(orga, 'orga-print', true);
   await orga.emulateMedia({ media: 'screen' });
+  await button(orga, 'Beispiel ansehen').click();
+  await sees(orga, '9x');
+  await look(orga, 'orga-example', true);
+  if (engine === 'chromium') {
+    await button(orga, 'Text kopieren').click();
+    await sees(orga, 'Kopiert');
+    assert((await orga.evaluate(() => navigator.clipboard.readText())).startsWith('BEISPIEL, KEINE ECHTE BESTELLUNG\n\nDÖNER\n9x Nr. 3 Döner\n'));
+  }
+  await orga.emulateMedia({ media: 'print' });
+  await sees(orga, 'Beispiel, keine echte Bestellung');
+  await look(orga, 'orga-example-print', true);
+  await orga.emulateMedia({ media: 'screen' });
+  await button(orga, 'Zur echten Bestellung').click();
+  await button(orga, 'Beispiel ansehen').click();
+  // Coming back to the tab always shows the real order.
+  await orga.locator('.views button').nth(1).click();
+  await button(orga, 'Beispiel ansehen').waitFor();
+  assert.equal(await orga.locator('.printtitle').textContent(), 'Bestellung');
   await orga.locator('.views button').nth(2).click();
   await sees(orga, 'Wer bekommt was');
   await look(orga, 'orga-who', true);

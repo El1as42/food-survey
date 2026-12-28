@@ -55,6 +55,7 @@ npx wrangler d1 delete mahlzeit
 |---|---|
 | `food-menu/menu.json` | All dishes, prices and options |
 | `src/shared/limits.ts` | All limits: items and price per order, names in total and per browser |
+| `src/shared/example.ts` | The invented order the organiser can look at |
 | `src/shared/deadline.ts` | The deadline, always in German time |
 | `src/shared/merge.ts` | Turns all orders into one, tested in `test/merge.test.ts` |
 | `src/shared/order.ts` | Checks an order and calculates its price, used by page and server |

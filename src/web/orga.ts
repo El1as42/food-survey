@@ -1,6 +1,7 @@
 import type { OrgaState, Person, Status } from '../shared/api.ts';
 import { describe, details, headline, mergeOrder, orderText, summary, titleOf, type MergedOrder } from '../shared/merge.ts';
 import { deadlineText, fromInput, toInput } from '../shared/deadline.ts';
+import { EXAMPLE, EXAMPLE_TITLE, exampleText } from '../shared/example.ts';
 import { LIMITS, tooManyPeople } from '../shared/limits.ts';
 import { euro } from '../shared/money.ts';
 import { groupText, inviteText, whatsappLink } from '../shared/texts.ts';
@@ -10,6 +11,8 @@ import { ask, cleanAddress, codeFromAddress, type Answer } from './net.ts';
 const app = document.getElementById('app')!;
 let state: OrgaState;
 let view: 'people' | 'order' | 'gets' = 'people';
+/** The order view shows the invented order instead of the real one. */
+let example = false;
 
 const names = (list: Person[]): string => list.map((p) => p.name).join(', ');
 const merged = (): MergedOrder => mergeOrder(state.people.flatMap((p) => p.items));
@@ -152,20 +155,33 @@ function warnings(): Child {
 const printButton = (): HTMLElement => h('button', { class: 'small', type: 'button', onclick: () => print() }, 'Drucken');
 
 function orderView(): Child {
+  const flip = (label: string): HTMLElement => h('button', { class: 'small', type: 'button', onclick: () => { example = !example; render(); scrollTo(0, 0); } }, label);
+  if (example) {
+    const m = mergeOrder(EXAMPLE);
+    return [
+      h('p', { class: 'banner' }, h('b', {}, 'Nur ein Beispiel.'), ' Alles hier ist ausgedacht. So sieht die Bestellung für den Laden aus, wenn viele Döner und Döner Box nehmen.'),
+      h('div', { class: 'row' }, flip('Zur echten Bestellung'), copyButton('Text kopieren', () => exampleText(m)), printButton()),
+      sheetFor(m, EXAMPLE_TITLE),
+    ];
+  }
   const m = merged();
-  if (!m.count) return [warnings(), h('p', { class: 'nothing' }, 'Noch hat niemand was bestellt.')];
+  if (!m.count) return [warnings(), h('p', { class: 'nothing' }, 'Noch hat niemand was bestellt.'), flip('Beispiel ansehen')];
   return [
     warnings(),
-    h('div', { class: 'row' }, copyButton('Text kopieren', () => orderText(m), 'small fill'), printButton()),
-    h('div', { class: 'merged' },
-      h('h1', { class: 'printtitle' }, 'Bestellung'),
-      m.sections.map((s) => h('section', {}, h('h2', {}, s.title), s.lines.map((l) =>
-        h('div', { class: 'line' },
-          h('p', {}, h('span', { class: 'n' }, `${l.count}x`), h('span', {}, headline(l))),
-          details(l).map((v) => h('p', { class: 'part' }, h('span', { class: 'n' }, `${v.count}x`), h('span', {}, v.label))))))),
-      h('p', { class: 'all' }, summary(m))),
+    h('div', { class: 'row' }, copyButton('Text kopieren', () => orderText(m), 'small fill'), printButton(), flip('Beispiel ansehen')),
+    sheetFor(m, 'Bestellung'),
   ];
 }
+
+/** What the restaurant gets, on the screen and on paper. */
+const sheetFor = (m: MergedOrder, title: string): HTMLElement =>
+  h('div', { class: 'merged' },
+    h('h1', { class: 'printtitle' }, title),
+    m.sections.map((s) => h('section', {}, h('h2', {}, s.title), s.lines.map((l) =>
+      h('div', { class: 'line' },
+        h('p', {}, h('span', { class: 'n' }, `${l.count}x`), h('span', {}, headline(l))),
+        details(l).map((v) => h('p', { class: 'part' }, h('span', { class: 'n' }, `${v.count}x`), h('span', {}, v.label))))))),
+    h('p', { class: 'all' }, summary(m)));
 
 function getsView(): Child {
   const eating = only('order'), none = only('none'), missing = only('missing');
@@ -185,7 +201,7 @@ function getsView(): Child {
 function render(): void {
   document.title = `Bestellung ${state.title}`;
   const tab = (id: typeof view, label: string): HTMLElement =>
-    h('button', { type: 'button', class: view === id && 'on', 'aria-current': view === id && 'page', onclick: () => { view = id; render(); scrollTo(0, 0); } }, label);
+    h('button', { type: 'button', class: view === id && 'on', 'aria-current': view === id && 'page', onclick: () => { view = id; example = false; render(); scrollTo(0, 0); } }, label);
   const count = (n: number, label: string): HTMLElement => h('li', {}, h('b', {}, n), label);
   const missing = missingCount();
   const about = [
