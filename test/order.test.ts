@@ -154,13 +154,23 @@ DÖNERTELLER
   });
   it('offers wishes that make sense', () => {
     const w = (nr: number) => wishesFor(dishByNr(nr)!);
-    expect(w(3)).toEqual(['ohne Zwiebeln', 'ohne Tomaten', 'ohne Gurke', 'ohne Kraut', 'extra scharf']);
+    expect(w(3)).toEqual(['ohne Salat', 'ohne Zwiebeln', 'ohne Tomaten', 'ohne Gurke', 'ohne Kraut', 'extra scharf']);
     expect(w(9)).toEqual(['extra scharf']);
     expect(w(71)).toEqual(['extra scharf']);
     expect(w(100)).toEqual(['ohne Zwiebeln', 'ohne Tomaten', 'extra scharf']);
     expect(w(170)).toEqual(['ohne Mayo', 'ohne Ketchup']);
     expect(w(175)).toEqual([]);
     expect(w(180)).toEqual([]);
+  });
+  it('offers "ohne Salat" wherever salad comes with the dish', () => {
+    for (const d of DISHES) {
+      const comes = /\b(Eisbergs|S)alat\b/.test(d.description) && d.category !== 'salate' && d.nr !== 6;
+      expect(wishesFor(d).includes('ohne Salat'), `${d.nr} ${d.order_name}`).toBe(comes);
+    }
+    expect(wishesFor(dishByNr(188)!)).toEqual(['ohne Salat']);
+    const item = { nr: 3, size: null, choices: { fleisch: ['Kalb'], sosse: ['Kräuter'] } };
+    expect(clean({ ...item, wishes: [], note: ' Ohne  salat' })).toEqual(clean({ ...item, wishes: ['ohne Salat'], note: '' }));
+    expect(orderText(mergeOrder([clean({ ...item, wishes: ['ohne Salat'] })]))).toContain('Kalb, Soße: Kräuter, ohne Salat');
   });
 });
 

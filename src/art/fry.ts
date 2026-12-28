@@ -95,11 +95,11 @@ export function mozzaSticks(pic: Picture): void {
 }
 
 /** Breaded schnitzel with fries and salad. */
-export function schnitzel(pic: Picture, over: 'pilze' | null, sauce: ((rng: Rng) => void) | null, salat: (rng: Rng) => void): void {
+export function schnitzel(pic: Picture, over: 'pilze' | null, sauce: ((rng: Rng) => void) | null, salat: ((rng: Rng) => void) | null): void {
   const rng = new Rng(pic.seed);
   plate(pic, rng, 120, 100, 113, 88);
   pile(pic, rng, ['pommes'], 24, 168, 62, 48, 24, 1.05, 12);
-  salat(rng);
+  salat?.(rng);
   const p = nudge([[34, 108], [48, 84], [84, 78], [116, 88], [150, 84], [176, 100], [174, 128], [146, 148], [104, 154], [62, 148], [38, 132]], rng, 2);
   pic.add(shape(closed(p.map(([x, y]) => [x, y + 6])), C.crustDark, { w: 3 }), shape(closed(p), '#e9a043', { w: 3 }));
   pic.add(stroke(open([[52, 100], [78, 90], [108, 97]]), C.crustLight, 5));

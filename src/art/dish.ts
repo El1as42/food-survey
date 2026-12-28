@@ -24,6 +24,7 @@ export const TOPPING: Record<string, Piece> = {
 };
 
 const WITHOUT: Record<string, Piece> = {
+  'ohne Salat': 'salat',
   'ohne Zwiebeln': 'zwiebeln', 'ohne Tomaten': 'tomaten', 'ohne Gurke': 'gurke', 'ohne Kraut': 'kraut',
   'ohne Knoblauch': 'knoblauch', 'ohne Champignons': 'champignons', 'ohne Peperoni': 'peperoni', 'ohne Oliven': 'oliven',
   'ohne Paprika': 'paprika', 'ohne Mais': 'mais', 'ohne Ei': 'ei',
@@ -36,6 +37,8 @@ export function drawDish(dish: Dish, look: Look = {}): Picture {
   const has = ingredientsOf(dish);
   const choice = (id: string): string[] | undefined => look.choices?.[id];
   const no = new Set<string>((look.wishes ?? []).map((w) => WITHOUT[w]).filter((p) => p !== undefined));
+  // "mit Salat" stands for the whole mix, so without it the tomatoes and so on go too, unless the card lists them.
+  const salat = has.has('salat') && !no.has('salat');
   const pieces = (order: Ingredient[]): Piece[] => order.filter((i) => has.has(i) && !no.has(i)) as Piece[];
 
   const meat: Piece[] = !dish.options?.includes('fleisch') || choice('fleisch')?.[0] === MEATLESS ? []
@@ -45,7 +48,7 @@ export function drawDish(dish: Dish, look: Look = {}): Picture {
   const filling = (): Filling => {
     const other = pieces(['halloumi', 'falafel', 'gemuese', 'hirtenkaese', 'ananas', 'gouda']);
     const front = [...meat, ...other];
-    return { salat: has.has('salat'), back: has.has('salat') ? SALAD_BITS : has.has('gemuese') ? ['gemuese'] : [], front, sauces };
+    return { salat, back: salat ? SALAD_BITS : has.has('gemuese') ? ['gemuese'] : [], front, sauces };
   };
   const size = /Schüler/.test(dish.name ?? '') ? 0.8 : /Super/.test(dish.name ?? '') ? 1.06 : 0.95;
   const saladHeap = (rng: Rng, cx: number, cy: number, s = 1): void => {
@@ -105,12 +108,11 @@ export function drawDish(dish: Dish, look: Look = {}): Picture {
     case 'pide':
       pide(pic, has.has('gemuese') ? (['gemuese', 'hirtenkaese', 'paprika'] as Piece[]).filter((p) => !no.has(p))
         : pieces(['doenerfleisch', 'gefluegel', 'hackfleisch', 'schinken', 'spinat', 'ei', 'champignons', 'mozzarella', 'paprika', 'peperoni', 'broccoli', 'ananas', 'hirtenkaese', 'curry']),
-        has.has('gouda') || has.has('mozzarella'), has.has('salat') ? (['tomaten', 'gurke', 'kraut'] as Piece[]).filter((p) => !no.has(p)) : []);
+        has.has('gouda') || has.has('mozzarella'), salat ? (['tomaten', 'gurke', 'kraut'] as Piece[]).filter((p) => !no.has(p)) : []);
       break;
     case 'lahmacun':
       lahmacun(pic, pieces(['hackfleisch', 'petersilie', 'paprika', 'knoblauch']),
-        [...pieces(['tomaten', 'zwiebeln', 'doenerfleisch']), ...(['gurke', 'kraut'] as Piece[]).filter((p) => !no.has(p))], has.has('hackfleisch'), sauces);
-      pic.shown.add('salat');
+        [...pieces(['tomaten', 'zwiebeln', 'doenerfleisch']), ...(['gurke', 'kraut'] as Piece[]).filter((p) => salat && !no.has(p))], has.has('hackfleisch'), salat, sauces);
       break;
     case 'baguettes':
       baguette(pic, pieces(['salami', 'schinken', 'thunfisch', 'doenerfleisch', 'ei', 'tomaten', 'gurke', 'zwiebeln']), choice('sosse') ? sauces : ['hell'], no);
@@ -130,12 +132,12 @@ export function drawDish(dish: Dish, look: Look = {}): Picture {
       if (side !== 'Pommes') pile(pic, rng, ['penne'], side ? 15 : 8, side ? 84 : 114, side ? 62 : 54, side ? 42 : 26, side ? 22 : 16, 1, 10);
     }
     if (has.has('fladenbrot')) breadWedges(pic, rng, 78, 56);
-    if (has.has('salat')) saladHeap(rng, 168, 76);
+    if (salat) saladHeap(rng, 168, 76);
     const other = pieces(['gemuese', 'halloumi', 'falafel', 'hirtenkaese', 'ananas']).filter((p) => !(veg && (p === 'halloumi' || p === 'gemuese')) || (veg === 'Halloumi') === (p === 'halloumi'));
-    const only = !has.has('salat') && other.length === 0;
+    const only = !salat && other.length === 0;
     if (!meat.length) {
       // Vegetarian plates: the main thing goes where the meat would be.
-      if (has.has('salat')) pile(pic, rng, other, 12, 98, 122, 56, 26, 1.35, 12);
+      if (salat) pile(pic, rng, other, 12, 98, 122, 56, 26, 1.35, 12);
       else if (other.length > 1) { pile(pic, rng, [other[0]!], 12, 164, 84, 36, 28, 1.3, 10); pile(pic, rng, [other[1]!], 9, 94, 124, 46, 24, 1.35, 10); }
       else pile(pic, rng, other, 20, 128, 108, 66, 38, 1.35, 14);
     } else if (only) pile(pic, rng, meat, 30, 134, 108, 66, 38, 1.35, 20);
@@ -145,7 +147,7 @@ export function drawDish(dish: Dish, look: Look = {}): Picture {
       const small = other.filter((p) => p !== 'gemuese');
       if (small.length) pile(pic, rng, small, small[0] === 'halloumi' ? 6 : 8, 158, 132, 34, 17, small[0] === 'halloumi' ? 1.3 : 1.35, 6);
     }
-    const [sx, sy] = only || (!has.has('salat') && other.length === 1 && !meat.length) ? [112, 98] : [72, 108];
+    const [sx, sy] = only || (!salat && other.length === 1 && !meat.length) ? [112, 98] : [72, 108];
     sauces.slice(0, 3).forEach((s, i) => drizzle(pic, rng, [[0, 6], [14, -10], [28, 7], [42, -10], [56, 7]].map(([x, y]): Point => [sx! + x!, sy! + y! + i * 12]), s, 6.5));
   }
 
@@ -194,14 +196,15 @@ export function drawDish(dish: Dish, look: Look = {}): Picture {
   function fastfood(): void {
     const chosen = choice('dip') as Dip[] | undefined;
     const both: Dip[] = (['Mayo', 'Ketchup'] as Dip[]).filter((d) => !look.wishes?.includes(`ohne ${d}`));
+    const greens = salat ? (rng: Rng): void => saladHeap(rng, 74, 58, 0.86) : null;
     switch (dish.nr) {
       case 170: return fries(pic, both);
       case 171: case 172: return burger(pic, false, dish.nr === 172, no);
       case 173: case 174: return burger(pic, true, dish.nr === 174, no);
       case 175: return nuggets(pic, 10, false, chosen ?? both);
       case 176: return nuggets(pic, 8, true, chosen ?? both);
-      case 177: return schnitzel(pic, null, (rng) => dip(pic, rng, 206, 132, 22, C.cream, C.creamDark), (rng) => saladHeap(rng, 74, 58, 0.86));
-      case 178: return schnitzel(pic, 'pilze', null, (rng) => saladHeap(rng, 74, 58, 0.86));
+      case 177: return schnitzel(pic, null, (rng) => dip(pic, rng, 206, 132, 22, C.cream, C.creamDark), greens);
+      case 178: return schnitzel(pic, 'pilze', null, greens);
       case 179: return chiliCheese(pic);
       case 180: return onionRings(pic);
       case 181: return mozzaSticks(pic);

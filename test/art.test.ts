@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { drawDish, TOPPING } from '../src/art/dish.ts';
 import { ingredientsOf } from '../src/shared/ingredients.ts';
 import { DISHES, dishByNr, GROUPS, type Dish } from '../src/shared/menu.ts';
+import { wishesFor } from '../src/shared/wishes.ts';
 
 const MEAT = ['doenerfleisch', 'kalb', 'gefluegel', 'hackfleisch', 'salami', 'schinken', 'thunfisch', 'rind', 'nuggets', 'schnitzel'];
 const shown = (d: Dish, look = {}): Set<string> => drawDish(d, look).shown;
@@ -72,6 +73,16 @@ describe('pictures', () => {
     expect(shown(dishByNr(6)!, { choices: { beilage_box: ['Pommes'] } })).not.toContain('salat');
     expect(shown(dishByNr(27)!, { choices: { beilage_teller: ['Nudeln'] } })).not.toContain('pommes');
     expect(shown(dishByNr(142)!, { choices: { beilage_veggi: ['Halloumi'] } })).not.toContain('gemuese');
+  });
+
+  it('leaves the salad out, but not what the card lists on its own', () => {
+    const list = DISHES.filter((d) => wishesFor(d).includes('ohne Salat'));
+    expect(list.length).toBe(47);
+    for (const d of list) {
+      const has = ingredientsOf(d), s = shown(d, { wishes: ['ohne Salat'] });
+      expect([...s].filter((i) => ['salat', 'eisbergsalat'].includes(i)), String(d.nr)).toEqual([]);
+      for (const i of ['tomaten', 'gurke', 'zwiebeln', 'kraut'] as const) expect(s.has(i), `${d.nr} ${i}`).toBe(has.has(i));
+    }
   });
 
   it('leaves the card toppings where they are when an extra is added', () => {

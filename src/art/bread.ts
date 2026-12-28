@@ -192,7 +192,7 @@ export function baguette(pic: Picture, list: Piece[], sauces: Sauce[], no: Set<s
   pic.add(shape(low, C.crust, { w: 3.2 }));
   const id = pic.clip(low);
   pic.add(`<g clip-path="url(#${id})">`, shape(closed(p([[-112, 30], [0, 37], [112, 26], [112, 60], [-112, 60]])), C.crustDark, null), '</g>', shape(low, 'none', { w: 3.2 }));
-  leaves(pic, rng, q(-88, 8), q(88, 8), 2, 10, 1.2, 'eisbergsalat');
+  if (!no.has('salat')) leaves(pic, rng, q(-88, 8), q(88, 8), 2, 10, 1.2, 'eisbergsalat');
   const use = without(list, no);
   for (let i = 0; i < 6; i++) {
     const m = q(-80 + i * 32, 2 + rng.range(-2, 2));
@@ -224,7 +224,7 @@ export function burger(pic: Picture, cheese: boolean, pommes: boolean, no: Set<s
   }
   const low = closed(nudge(p([[-70, 52], [0, 48], [70, 52], [70, 66], [54, 78], [0, 81], [-54, 78], [-70, 66]]), rng, 1), 0.8);
   pic.add(shape(low, C.crust, { w: 3.2 }), stroke(open(p([[-58, 70], [0, 74], [58, 70]])), C.crustDark, 6));
-  leaves(pic, rng, p([[-64, 50]])[0]!, p([[64, 50]])[0]!, 0, 8, 1.05 * k, 'eisbergsalat');
+  if (!no.has('salat')) leaves(pic, rng, p([[-64, 50]])[0]!, p([[64, 50]])[0]!, 0, 8, 1.05 * k, 'eisbergsalat');
   const patty = closed(nudge(p([[-74, 26], [-40, 20], [0, 19], [40, 20], [74, 26], [73, 42], [40, 48], [0, 49], [-40, 48], [-73, 42]]), rng, 1.6), 0.9);
   pic.add(shape(patty, C.mince, { w: 3.2 }), stroke(open(p([[-58, 41], [0, 44], [58, 41]])), C.minceDark, 4.5));
   for (const x of [-46, -20, 12, 40]) pic.add(dot(cx + x * k, cy + rng.range(29, 33) * k, 2, C.meatLight));

@@ -104,7 +104,7 @@ export function pide(pic: Picture, list: Piece[], cheese: boolean, salat: Piece[
  * baked onto it, folded over salad and sauce. Behind the filling the red side
  * shows, in front the pale outside.
  */
-export function lahmacun(pic: Picture, spread: Piece[], filling: Piece[], mince: boolean, sauces: Sauce[]): void {
+export function lahmacun(pic: Picture, spread: Piece[], filling: Piece[], mince: boolean, salat: boolean, sauces: Sauce[]): void {
   const rng = new Rng(pic.seed);
   const cx = 120, cy = 104, tilt = -6;
   const p = (list: Point[]): Point[] => turn(list.map(([x, y]): Point => [cx + x, cy + y]), tilt, cx, cy);
@@ -133,7 +133,7 @@ export function lahmacun(pic: Picture, spread: Piece[], filling: Piece[], mince:
   spots.forEach(([x, y], i) => { const [a, b] = q(x, y); put(pic, rng, spread[i % spread.length]!, a + rng.range(-3, 3), b + rng.range(-3, 3), { s: 0.72, thick: 1.6 }); });
 
   // Filling along the fold
-  leaves(pic, rng, q(-84, 8), q(84, 8), 24, 8, 1.4);
+  if (salat) leaves(pic, rng, q(-84, 8), q(84, 8), 24, 8, 1.4);
   const row = (list: Piece[], from: Point, to: Point, lift: number, n: number, s: number): void => {
     for (let i = 0; list.length && i < n; i++) {
       const t = i / (n - 1), name = list[i % list.length]!;

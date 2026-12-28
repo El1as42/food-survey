@@ -303,10 +303,11 @@ try {
   await opt(p, 'Kalb');
   await opt(p, 'Kräuter');
   await opt(p, 'ohne Zwiebeln');
+  await opt(p, 'ohne Salat');
   await look(p, 'with-meat');
   await button(p, 'vegetarisch').click();
   await isOpen(130);
-  assert.deepEqual(await ticked(), ['Kräuter', 'ohne Zwiebeln']);
+  assert.deepEqual(await ticked(), ['Kräuter', 'ohne Salat', 'ohne Zwiebeln']);
   await opt(p, 'Falafel \\+ Halloumi');
   await isOpen(133);
   await opt(p, 'Falafel 6,50');
@@ -314,7 +315,7 @@ try {
   await look(p, 'vegetarian-side');
   await button(p, 'mit Fleisch').click();
   await isOpen(4);
-  assert.deepEqual(await ticked(), ['Kräuter', 'ohne Zwiebeln']);
+  assert.deepEqual(await ticked(), ['Kräuter', 'ohne Salat', 'ohne Zwiebeln']);
   await button(p, 'vegetarisch').click();
   await isOpen(131);
   await p.goBack();
@@ -329,6 +330,7 @@ try {
   await closed(p);
   await dish(p, 6);
   assert(!(await p.locator('.sides').count()));
+  assert(!(await p.locator('.sheet .opt', { hasText: 'ohne Salat' }).count()));
   await p.goBack();
   await closed(p);
   say('switches between meat and vegetarian, back button closes the sheet');
