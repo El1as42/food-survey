@@ -159,7 +159,7 @@ function orderView(): Child {
   if (example) {
     const m = mergeOrder(EXAMPLE);
     return [
-      h('p', { class: 'banner' }, h('b', {}, 'Nur ein Beispiel.'), ' Alles hier ist ausgedacht. So sieht die Bestellung für den Laden aus, wenn viele Döner und Döner Box nehmen.'),
+      h('p', { class: 'banner' }, h('b', {}, 'Nur ein Beispiel.'), ' Alles hier ist ausgedacht. So sieht die Bestellung für den Laden aus, wenn viele Döner nehmen.'),
       h('div', { class: 'row' }, flip('Zur echten Bestellung'), copyButton('Text kopieren', () => exampleText(m)), printButton()),
       sheetFor(m, EXAMPLE_TITLE),
     ];

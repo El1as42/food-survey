@@ -6,33 +6,33 @@ import type { Item } from './order.ts';
 export const EXAMPLE_TITLE = 'Beispiel, keine echte Bestellung';
 
 type Rest = Partial<Pick<Item, 'wishes' | 'note'>>;
-const doener = (meat: string, sauces: string[], rest: Rest = {}): Item =>
-  ({ nr: 3, size: null, choices: { fleisch: [meat], sosse: sauces }, wishes: [], note: '', ...rest });
+const doener = (nr: 3 | 4, meat: string, sauces: string[], rest: Rest = {}): Item =>
+  ({ nr, size: null, choices: { fleisch: [meat], sosse: sauces }, wishes: [], note: '', ...rest });
 const box = (side: string, meat: string, sauces: string[], rest: Rest = {}): Item =>
   ({ nr: 6, size: null, choices: { beilage_box: [side], fleisch: [meat], sosse: sauces }, wishes: [], note: '', ...rest });
 const plain = (nr: number, size: Size): Item => ({ nr, size, choices: {}, wishes: [], note: '' });
 
-/** An invented evening, mostly Döner and Döner Box. Goes through the same merging as the real one. */
+/** An invented evening, mostly Döner. Goes through the same merging as the real one. */
 export const EXAMPLE: Item[] = [
-  doener('Kalb', ['Kräuter', 'Knoblauch']),
-  doener('Kalb', ['Kräuter', 'Knoblauch']),
-  doener('Kalb', ['Kräuter', 'Knoblauch']),
-  doener('Geflügel', ['Kräuter']),
-  doener('Geflügel', ['Kräuter']),
-  doener('Geflügel', ['Kräuter'], { wishes: ['ohne Zwiebeln'] }),
-  doener('Geflügel', ['Kräuter'], { wishes: ['ohne Zwiebeln'] }),
-  doener('Kalb', ['Chili'], { wishes: ['ohne Tomaten', 'extra scharf'] }),
-  doener('Geflügel', [], { note: 'bitte halbieren' }),
+  doener(3, 'Kalb', ['Kräuter', 'Knoblauch']),
+  doener(3, 'Kalb', ['Kräuter', 'Knoblauch']),
+  doener(3, 'Geflügel', ['Kräuter'], { wishes: ['ohne Zwiebeln'] }),
+  doener(3, 'Geflügel', [], { note: 'bitte halbieren' }),
+  doener(4, 'Kalb', ['Kräuter', 'Knoblauch']),
+  doener(4, 'Kalb', ['Kräuter', 'Knoblauch']),
+  doener(4, 'Kalb', ['Kräuter', 'Knoblauch']),
+  doener(4, 'Geflügel', ['Kräuter']),
+  doener(4, 'Geflügel', ['Kräuter']),
+  doener(4, 'Geflügel', ['Kräuter'], { wishes: ['ohne Eisbergsalat'] }),
+  doener(4, 'Geflügel', ['Kräuter'], { wishes: ['ohne Eisbergsalat'] }),
+  doener(4, 'Geflügel', ['Knoblauch', 'Spezial']),
+  doener(4, 'Kalb', ['Chili'], { wishes: ['ohne Tomaten', 'extra scharf'] }),
   box('Pommes', 'Geflügel', ['Kräuter']),
   box('Pommes', 'Geflügel', ['Kräuter']),
-  box('Pommes', 'Geflügel', ['Kräuter']),
-  box('Pommes', 'Kalb', ['Spezial', 'Chili']),
-  box('Pommes', 'Kalb', ['Spezial', 'Chili']),
-  box('Salat', 'Geflügel', ['Knoblauch'], { wishes: ['ohne Gurke'] }),
-  box('Pommes', 'Kalb', []),
-  plain(72, 'klein'),
-  plain(170, 'klein'),
-  plain(170, 'klein'),
+  box('Salat', 'Kalb', ['Knoblauch'], { wishes: ['ohne Gurke'] }),
+  plain(72, 'gross'),
+  plain(170, 'gross'),
+  plain(170, 'gross'),
 ];
 
 export const exampleText = (order: MergedOrder): string => `${EXAMPLE_TITLE.toLocaleUpperCase('de')}\n\n${orderText(order)}`;

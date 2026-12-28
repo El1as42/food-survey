@@ -516,7 +516,7 @@ try {
   await button(orga, 'Beispiel ansehen').click();
   await sees(orga, '9x');
   await look(orga, 'orga-example', true);
-  assert.equal(await boxes.count(), 11);
+  assert.equal(await boxes.count(), 12);
   await orga.locator('.merged label', { hasText: 'bitte halbieren' }).click();
   await orga.locator('.merged label', { hasText: 'Pizza Salami' }).click();
   assert.equal(await orga.locator('.merged .ticked').count(), 2);
@@ -525,7 +525,7 @@ try {
   if (engine === 'chromium') {
     await button(orga, 'Text kopieren').click();
     await sees(orga, 'Kopiert');
-    assert((await orga.evaluate(() => navigator.clipboard.readText())).startsWith('BEISPIEL, KEINE ECHTE BESTELLUNG\n\nDÖNER\n9x Nr. 3 Döner\n'));
+    assert((await orga.evaluate(() => navigator.clipboard.readText())).startsWith('BEISPIEL, KEINE ECHTE BESTELLUNG\n\nDÖNER\n4x Nr. 3 Döner\n'));
   }
   await orga.emulateMedia({ media: 'print' });
   await sees(orga, 'Beispiel, keine echte Bestellung');
