@@ -21,13 +21,13 @@ const EXAMPLE: Item[] = [
 ];
 
 const TEXT = `DÖNER
-4x Nr. 3 Döner
+Nr. 3 Döner:
    2x Geflügel, Soße: Kräuter, ohne Zwiebeln
    2x Kalb, Soße: Kräuter + Knoblauch
 
 PIZZA
 1x Nr. 72 Pizza Salami, klein
-3x Nr. 72 Pizza Salami, groß
+Nr. 72 Pizza Salami, groß:
    2x wie auf der Karte
    1x extra Champignons
 
@@ -120,21 +120,18 @@ describe('random orders', () => {
     }
   }, 30_000);
 
-  it('reads back from the plain text with the same counts', () => {
+  it('has counts in the plain text that add up to the number of items', () => {
     for (let seed = 0; seed < 300; seed++) {
       const rng = new Rng(9000 + seed);
       const items = Array.from({ length: 1 + rng.int(30) }, () => clean(randomInput(rng, rng.pick(DISHES.slice(0, 40)))));
       const rows = orderText(mergeOrder(items)).split('\n');
-      const n = (r: string): number => Number(/^\s*(\d+)x /.exec(r)![1]);
-      let sum = 0;
+      expect(rows.reduce((sum, r) => sum + Number(/^ *(\d+)x /.exec(r)?.[1] ?? 0), 0)).toBe(items.length);
       rows.forEach((r, i) => {
-        if (!/^\d+x Nr\./.test(r)) return;
-        sum += n(r);
-        let below = 0;
-        for (let k = i + 1; rows[k]?.startsWith('   '); k++) below += n(rows[k]!);
-        if (below) expect(below).toBe(n(r));
+        // A dish either has its count in front or is a heading with at least two kinds below it.
+        const below = (k: number): boolean => /^   \d+x /.test(rows[i + k] ?? '');
+        if (/^\d+x Nr\. /.test(r)) expect(below(1)).toBe(false);
+        else if (/^Nr\. /.test(r)) expect([r.endsWith(':'), below(1), below(2)]).toEqual([true, true, true]);
       });
-      expect(sum).toBe(items.length);
     }
   });
 });

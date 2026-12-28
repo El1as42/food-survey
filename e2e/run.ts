@@ -532,8 +532,11 @@ try {
   await boxes.first().click();
   assert.equal(await orga.evaluate(() => localStorage.getItem('abgehakt')), '[]');
   await button(orga, 'Beispiel ansehen').click();
-  await sees(orga, '4x');
+  await sees(orga, 'Nr. 3 Döner:');
   await look(orga, 'orga-example', true);
+  // No totals above the kinds of a dish: whatever has a number in front is made exactly that often.
+  const counts = await orga.locator('.merged .n').allTextContents();
+  assert.equal(`${counts.reduce((sum, n) => sum + parseInt(n), 0)} Teile`, (await orga.locator('.merged .all').textContent())!.split(',')[0]);
   assert.equal(await boxes.count(), 11);
   await orga.locator('.merged label', { hasText: 'bitte halbieren' }).click();
   await orga.locator('.merged label', { hasText: 'Pizza Salami' }).click();
@@ -543,7 +546,7 @@ try {
   if (engine === 'chromium') {
     await button(orga, 'Text kopieren').click();
     await sees(orga, 'Kopiert');
-    assert((await orga.evaluate(() => navigator.clipboard.readText())).startsWith('BEISPIEL, KEINE ECHTE BESTELLUNG\n\nDÖNER\n3x Nr. 3 Döner\n'));
+    assert((await orga.evaluate(() => navigator.clipboard.readText())).startsWith('BEISPIEL, KEINE ECHTE BESTELLUNG\n\nDÖNER\nNr. 3 Döner:\n   2x '));
   }
   await orga.emulateMedia({ media: 'print' });
   await sees(orga, 'Beispiel, keine echte Bestellung');

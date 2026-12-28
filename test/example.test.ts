@@ -14,13 +14,13 @@ describe('the example for the organiser', () => {
     expect(exampleText(mergeOrder(EXAMPLE))).toBe(`BEISPIEL, KEINE ECHTE BESTELLUNG
 
 DÖNER
-3x Nr. 3 Döner
+Nr. 3 Döner:
    2x Kalb, Soße: Kräuter + Knoblauch
    1x Geflügel, ohne Soße, „bitte halbieren“
-4x Nr. 4 Döner mit Hirtenkäse
+Nr. 4 Döner mit Hirtenkäse:
    3x Kalb, Soße: Kräuter + Knoblauch
    1x Kalb, Soße: Chili, ohne Tomaten, extra scharf
-3x Nr. 6 Döner Box
+Nr. 6 Döner Box:
    2x Geflügel, Soße: Kräuter, mit Pommes
    1x Kalb, Soße: Knoblauch, mit Salat, ohne Gurke
 
@@ -28,7 +28,7 @@ PIZZA
 1x Nr. 72 Pizza Salami, groß
 
 VEGETARISCH
-4x Nr. 131 Falafel Döner
+Nr. 131 Falafel Döner:
    2x Soße: Kräuter
    2x Soße: Kräuter, ohne Eisbergsalat
 2x Nr. 132 Halloumi Döner vegetarisch, Soße: Kräuter + Knoblauch, ohne Zwiebeln

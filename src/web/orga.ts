@@ -205,7 +205,7 @@ function sheetFor(m: MergedOrder, title: string): HTMLElement {
     m.sections.map((s) => h('section', {}, h('h2', {}, s.title), s.lines.map((l) => {
       const parts = details(l);
       return h('div', { class: 'line' }, parts.length
-        ? [h('p', {}, h('span', { class: 'n' }, `${l.count}x`), h('span', {}, headline(l))), l.variants.map((v, i) => row(v, 'part', parts[i]!.label))]
+        ? [h('p', { class: 'kinds' }, headline(l)), l.variants.map((v, i) => row(v, 'part', parts[i]!.label))]
         : row(l.variants[0]!, '', headline(l)));
     }))),
     h('p', { class: 'all' }, summary(m)));

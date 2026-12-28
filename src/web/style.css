@@ -281,8 +281,9 @@ fieldset .error { padding-bottom: 8px; }
 }
 .merged input:checked { background-color: var(--yellow); background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%232b160c' stroke-width='3.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 12.5l4.5 4.5L19 7.5'/%3E%3C/svg%3E"); }
 .merged .ticked .n, .merged .ticked .text { opacity: .45; }
-.merged .part { margin: 6px 0 0 24px; font-size: 19px; font-weight: 400; }
-.merged .part .n { min-width: 34px; font-size: 23px; }
+/* A heading without a number. All counts of the order stand in one column and in one size. */
+.merged .kinds { font-weight: 700; }
+.merged .part { margin-top: 6px; font-weight: 400; }
 .merged .all { margin-top: 20px; padding: 12px 14px; border-radius: 10px; background: var(--tile); font-size: 22px; font-weight: 700; }
 
 .gets li { display: flex; align-items: flex-start; gap: 16px; padding: 12px 0; border-top: 1px solid var(--line); }

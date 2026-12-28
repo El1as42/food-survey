@@ -109,9 +109,14 @@ export function mergeOrder(items: Item[]): MergedOrder {
 export const expand = (order: MergedOrder): Item[] =>
   order.sections.flatMap((s) => s.lines.flatMap((l) => l.variants.flatMap((v) => Array.from({ length: v.count }, () => v.item))));
 
-/** The first line of a dish. With a single variant everything fits on it. */
+/**
+ * The first line of a dish. With a single variant everything fits on it.
+ * Otherwise it is only a heading and never shows a total: "3x", "2x" and "1x"
+ * below each other read like six Döner.
+ */
 export function headline(line: Line): string {
-  const only = line.variants.length === 1 ? line.variants[0]!.label : '';
+  if (line.variants.length > 1) return `${line.title}:`;
+  const only = line.variants[0]!.label;
   return only ? `${line.title}, ${only}` : line.title;
 }
 
@@ -122,12 +127,15 @@ export const details = (line: Line): { count: number; label: string }[] =>
 export const summary = (order: MergedOrder): string =>
   `${order.count} ${order.count === 1 ? 'Teil' : 'Teile'}, zusammen ${euro(order.total)}`;
 
-/** Plain text for WhatsApp. Indented with spaces, but nothing is lined up in columns. */
+/** Plain text for WhatsApp. Indented with spaces, but nothing is lined up in columns. All its counts add up to the number of items. */
 export function orderText(order: MergedOrder): string {
   const blocks = order.sections.map((s) =>
     [
       s.title.toLocaleUpperCase('de'),
-      ...s.lines.flatMap((l) => [`${l.count}x ${headline(l)}`, ...details(l).map((v) => `   ${v.count}x ${v.label}`)]),
+      ...s.lines.flatMap((l) => {
+        const parts = details(l);
+        return parts.length ? [headline(l), ...parts.map((v) => `   ${v.count}x ${v.label}`)] : [`${l.count}x ${headline(l)}`];
+      }),
     ].join('\n'));
   return [...blocks, summary(order)].join('\n\n');
 }
