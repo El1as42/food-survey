@@ -25,7 +25,8 @@ const pictures = await Promise.all(DISHES.map(async (d) =>
   [d.nr, await sharp(Buffer.from(drawDish(d).toString())).resize(240, 200).webp({ quality: 80, effort: 4 }).toBuffer()] as const));
 const art = `/bilder/${hash(Buffer.concat(pictures.map(([, b]) => b)))}`;
 for (const [nr, webp] of pictures) files.set(`${art}/${nr}.webp`, webp);
-files.set('/icon.svg', drawDish(DISHES.find((d) => d.nr === 72)!).toString());
+// On the first page and in the browser tab: the big Döner, it fills the frame best.
+files.set('/icon.svg', drawDish(DISHES.find((d) => d.nr === 7)!).toString());
 
 /** The page doesn't need the notes for us, the printed codes or the photo names. */
 const slimMenu: Plugin = {
