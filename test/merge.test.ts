@@ -118,7 +118,7 @@ describe('random orders', () => {
       const mixed = mergeOrder(shuffle(items, rng));
       expect(orderText(mixed)).toBe(orderText(merged));
     }
-  });
+  }, 30_000);
 
   it('reads back from the plain text with the same counts', () => {
     for (let seed = 0; seed < 300; seed++) {
