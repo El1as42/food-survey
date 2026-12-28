@@ -1,6 +1,7 @@
 import { C, closed, cut, dot, nudge, open, ring, Rng, shape, stroke, turn, type Picture, type Point } from './core.ts';
+import { drizzle, leaves, type Sauce } from './bread.ts';
 import { KINDS, put, type Piece } from './pieces.ts';
-import { pile, plate, scatter } from './plates.ts';
+import { pile, plate } from './plates.ts';
 
 /** Folded pizza with a cut in the front that shows what is inside. */
 export function calzone(pic: Picture, list: Piece[], sauce: 'rot' | 'weiss' | null): void {
@@ -98,27 +99,64 @@ export function pide(pic: Picture, list: Piece[], cheese: boolean, salat: Piece[
   }
 }
 
-/** Lahmacun: thin round bread, meat spread, salad and sauce on one side. */
-export function lahmacun(pic: Picture, list: Piece[], mince: boolean, sauce: ((rng: Rng) => void) | null): void {
+/**
+ * Lahmacun the way it is handed over: a thin round bread with a fine spread
+ * baked onto it, folded over salad and sauce. Behind the filling the red side
+ * shows, in front the pale outside.
+ */
+export function lahmacun(pic: Picture, spread: Piece[], filling: Piece[], mince: boolean, sauces: Sauce[]): void {
   const rng = new Rng(pic.seed);
-  const cx = 120, cy = 100;
-  pic.ground(cx, cy + 3, 106, 84);
-  pic.add(shape(closed(ring(cx, cy + 3, 106, 84, 16, rng, 0.02)), C.crustDark, { w: 3 }), shape(closed(ring(cx, cy, 106, 84, 16, rng, 0.022)), C.dough, { w: 3 }));
-  for (let i = 0; i < 12; i++) { const a = (i / 12) * 6.28 + rng.range(-0.2, 0.2); pic.add(shape(closed(ring(cx + Math.cos(a) * 98, cy + Math.sin(a) * 77, rng.range(4, 8), rng.range(2.4, 4), 6, rng, 0.15)), i % 2 ? C.toast : C.crustDark, null)); }
-  pic.add(shape(closed(ring(cx, cy, 92, 72, 18, rng, 0.03)), mince ? '#b9532f' : '#d9774a', { w: 2.2, color: C.sauceDark }));
-  for (let i = 0; i < 60; i++) {
-    const a = rng.range(0, 6.28), k = Math.sqrt(rng.next()) * 0.93;
-    pic.add(shape(closed(ring(cx + Math.cos(a) * 88 * k, cy + Math.sin(a) * 68 * k, rng.range(2.5, 5), rng.range(2, 3.6), 5, rng, 0.2)), mince ? [C.mince, C.minceDark, '#d2703f'][i % 3]! : ['#c25a34', '#eb9a62'][i % 2]!, null));
-  }
-  const count: Partial<Record<Piece, number>> = { hackfleisch: 11, doenerfleisch: 10, paprika: 5, zwiebeln: 5, tomaten: 4, petersilie: 9, knoblauch: 5 };
-  scatter(pic, rng, list, (n) => count[n] ?? 5, cx, cy, 78, 58, 0.95);
-  leavesAt(pic, rng, [[150, 132], [178, 122], [196, 102], [166, 146], [188, 134]], 1.3);
-  pile(pic, rng, ['kraut', 'gurke'], 5, 178, 126, 20, 14, 0.95, 3);
-  sauce?.(rng);
-}
+  const cx = 120, cy = 104, tilt = -6;
+  const p = (list: Point[]): Point[] => turn(list.map(([x, y]): Point => [cx + x, cy + y]), tilt, cx, cy);
+  const q = (x: number, y: number): Point => p([[x, y]])[0]!;
+  pic.ground(cx + 2, cy + 70, 84, 13);
 
-function leavesAt(pic: Picture, rng: Rng, at: Point[], s: number): void {
-  for (const [x, y] of at) put(pic, rng, 'eisbergsalat', x, y, { s });
+  // Back half with the spread
+  const dome = (rx: number, top: number, low: number): Point[] =>
+    [[-rx, low - 26], [-rx * 0.93, -34 * (rx / 106)], [-rx * 0.66, top * 0.72], [-rx * 0.34, top * 0.95], [0, top], [rx * 0.34, top * 0.95], [rx * 0.66, top * 0.72], [rx * 0.93, -34 * (rx / 106)], [rx, low - 26], [rx * 0.7, low], [-rx * 0.7, low]];
+  const back = closed(p(nudge(dome(106, -86, 50), rng, 2.2)), 0.95);
+  pic.add(shape(back, C.dough, { w: 3.2 }));
+  const burnt = [[-90, -40, 7], [-56, -72, 8], [-14, -84, 7], [40, -80, 8], [82, -50, 7], [104, -8, 6], [-105, -4, 6]].map(([x, y, r]) => {
+    const [a, b] = q(x!, y!);
+    return shape(closed(ring(a, b, r! * 1.2, r! * 0.9, 7, rng, 0.16)), C.toast, null);
+  });
+  pic.add(`<g clip-path="url(#${pic.clip(back)})">${burnt.join('')}</g>`, stroke(back, C.line, 3.2));
+  const red = closed(p(nudge(dome(99, -78, 48), rng, 1.8)), 0.95);
+  pic.add(shape(red, mince ? '#b34a2b' : '#d2653c', { w: 2.2, color: C.sauceDark }));
+  const crumbs: string[] = [];
+  for (let i = 0; i < 120; i++) {
+    const a = rng.range(Math.PI, Math.PI * 2), k = Math.sqrt(rng.next()) * 0.95, [x, y] = q(Math.cos(a) * 95 * k, 6 + Math.sin(a) * 80 * k);
+    crumbs.push(shape(closed(ring(x, y, rng.range(2.2, 4.4), rng.range(1.8, 3.2), 5, rng, 0.22)), mince ? [C.minceDark, '#cf6d3f', C.mince, '#dd8650'][i % 4]! : ['#b84d2b', '#ec9a62', '#c65a34'][i % 3]!, null));
+  }
+  pic.add(`<g clip-path="url(#${pic.clip(red)})">${crumbs.join('')}</g>`);
+  const spots: Point[] = [[-70, -34], [-50, -52], [-26, -63], [0, -58], [24, -64], [48, -53], [70, -35], [-36, -44], [14, -48], [36, -42], [-10, -46], [-84, -14], [84, -14], [58, -28], [-56, -24]];
+  spots.forEach(([x, y], i) => { const [a, b] = q(x, y); put(pic, rng, spread[i % spread.length]!, a + rng.range(-3, 3), b + rng.range(-3, 3), { s: 0.72, thick: 1.6 }); });
+
+  // Filling along the fold
+  leaves(pic, rng, q(-84, 8), q(84, 8), 24, 8, 1.4);
+  const row = (list: Piece[], from: Point, to: Point, lift: number, n: number, s: number): void => {
+    for (let i = 0; list.length && i < n; i++) {
+      const t = i / (n - 1), name = list[i % list.length]!;
+      put(pic, rng, name, from[0] + (to[0] - from[0]) * t + rng.range(-2, 2), from[1] + (to[1] - from[1]) * t - Math.sin(t * Math.PI) * lift + rng.range(-2, 2),
+        { squash: 1, s, rot: rng.range(-1, 1) * Math.min(KINDS[name].spin, 40) });
+    }
+  };
+  const meat = filling.filter((x) => x === 'doenerfleisch'), salad = filling.filter((x) => x !== 'doenerfleisch');
+  row(salad, q(-80, 6), q(80, 6), meat.length ? 20 : 15, 10, 1.1);
+  row(meat, q(-78, 9), q(78, 7), 9, 9, 1.25);
+  sauces.slice(0, 2).forEach((sauce, i) => drizzle(pic, rng, ([[-56, 10], [-42, -9], [-24, 5], [-6, -15], [14, 3], [32, -14], [50, 4], [60, -6]] as Point[]).map(([x, y]) => q(x, y + i * 9)), sauce, 6));
+
+  // Front half, folded over. Thin and a little wavy, its red side just shows at the edge.
+  const flap = (up: number): Point[] => p([[-107, 25 - up], [-84, 16 - up], [-56, 20 - up], [-26, 11 - up], [6, 17 - up], [38, 10 - up], [68, 18 - up], [90, 14 - up], [107, 24 - up], [101, 44], [78, 58], [40, 66], [0, 69], [-40, 67], [-78, 59], [-101, 45]]);
+  pic.add(shape(closed(flap(4.5), 0.95), '#b34a2b', { w: 3.2 }));
+  const front = closed(flap(0), 0.95);
+  pic.add(shape(front, C.dough, { w: 2.4 }));
+  const inside: string[] = [stroke(open(p([[-101, 47], [-78, 61], [-40, 69], [0, 71], [40, 68], [78, 60], [101, 46]])), C.doughDark, 7)];
+  for (const [x, y, r] of [[-84, 34, 5], [-62, 48, 6.5], [-40, 32, 4.5], [-18, 45, 5], [2, 31, 3.5], [20, 50, 7], [44, 30, 5], [64, 46, 5.5], [84, 32, 6], [-34, 58, 3.5], [44, 58, 3.5], [-98, 40, 3]] as const) {
+    const [a, b] = q(x + rng.range(-3, 3), y + rng.range(-2, 2));
+    inside.push(shape(closed(ring(a, b, r * 1.3, r * 0.72, 7, rng, 0.14)), r > 5 ? C.toast : C.crustDark, null));
+  }
+  pic.add(`<g clip-path="url(#${pic.clip(front)})">${inside.join('')}</g>`, stroke(front, C.line, 2.4));
 }
 
 export { cut, dot };

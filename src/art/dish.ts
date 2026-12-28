@@ -108,8 +108,8 @@ export function drawDish(dish: Dish, look: Look = {}): Picture {
         has.has('gouda') || has.has('mozzarella'), has.has('salat') ? (['tomaten', 'gurke', 'kraut'] as Piece[]).filter((p) => !no.has(p)) : []);
       break;
     case 'lahmacun':
-      lahmacun(pic, pieces(['hackfleisch', 'doenerfleisch', 'tomaten', 'paprika', 'zwiebeln', 'knoblauch', 'petersilie']), has.has('hackfleisch'),
-        (rng) => sauces.slice(0, 2).forEach((s, i) => drizzle(pic, rng, [[136, 142], [150, 128], [164, 144], [178, 124], [190, 136], [202, 112]].map(([x, y]): Point => [x!, y! + i * 9]), s, 6)));
+      lahmacun(pic, pieces(['hackfleisch', 'petersilie', 'paprika', 'knoblauch']),
+        [...pieces(['tomaten', 'zwiebeln', 'doenerfleisch']), ...(['gurke', 'kraut'] as Piece[]).filter((p) => !no.has(p))], has.has('hackfleisch'), sauces);
       pic.shown.add('salat');
       break;
     case 'baguettes':
