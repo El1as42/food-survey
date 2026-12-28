@@ -14,7 +14,7 @@
     "run_worker_first": ["/api/*"]
   },
   "d1_databases": [
-    { "binding": "DB", "database_name": "mahlzeit", "database_id": "00000000-0000-0000-0000-000000000000", "migrations_dir": "migrations" }
+    { "binding": "DB", "database_name": "mahlzeit", "database_id": "e98d9af1-c878-43a0-9278-74c7b1249fd7", "migrations_dir": "migrations" }
   ],
   // The password of the organiser page. It also signs the session cookies.
   "secrets": { "required": ["ORGA_SECRET"] }

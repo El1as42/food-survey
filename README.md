@@ -29,7 +29,7 @@ Open http://localhost:8787/orga and log in with the secret from `.dev.vars`. The
 The first time:
 
 1. `npx wrangler login`
-2. `npx wrangler d1 create mahlzeit` and put the `database_id` it prints into `wrangler.jsonc`
+2. `npx wrangler d1 create mahlzeit --jurisdiction eu` and put the `database_id` it prints into `wrangler.jsonc`
 3. `npm run secret -- https://<host>`
 4. `npm run deploy`
 
@@ -41,7 +41,7 @@ After that `npm run deploy` is enough. It builds, updates the database and publi
 
 ## After the event
 
-`npm run wipe` deletes all people, codes and orders. Cloudflare keeps restore points of a D1 database for up to 30 days, so to remove everything for good, delete the Worker and the database:
+`npm run wipe` deletes all people, codes and orders. Cloudflare keeps restore points of a D1 database for 7 days on the free plan and 30 days on the paid one, so to remove everything for good, delete the Worker and the database:
 
 ```
 npx wrangler delete
