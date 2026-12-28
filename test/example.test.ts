@@ -17,9 +17,11 @@ DÖNER
 Nr. 3 Döner:
    2x Kalb, Soße: Kräuter + Knoblauch
    1x Geflügel, ohne Soße, „bitte halbieren“
+
 Nr. 4 Döner mit Hirtenkäse:
    3x Kalb, Soße: Kräuter + Knoblauch
    1x Kalb, Soße: Chili, ohne Tomaten, extra scharf
+
 Nr. 6 Döner Box:
    2x Geflügel, Soße: Kräuter, mit Pommes
    1x Kalb, Soße: Knoblauch, mit Salat, ohne Gurke
@@ -31,6 +33,7 @@ VEGETARISCH
 Nr. 131 Falafel Döner:
    2x Soße: Kräuter
    2x Soße: Kräuter, ohne Eisbergsalat
+
 2x Nr. 132 Halloumi Döner vegetarisch, Soße: Kräuter + Knoblauch, ohne Zwiebeln
 
 FAST FOOD

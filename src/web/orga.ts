@@ -186,7 +186,7 @@ function sheetFor(m: MergedOrder, title: string): HTMLElement {
   const real = title !== EXAMPLE_TITLE;
   const there = new Set(m.sections.flatMap((s) => s.lines.flatMap((l) => l.variants.map(tickKey))));
   const ticks = real ? savedTicks() : new Set<string>();
-  const row = (v: Variant, kind: string, text: string): HTMLElement => {
+  const row = (v: Variant, kind: string, ...text: Child[]): HTMLElement => {
     const key = tickKey(v);
     const el = h('label', { class: `${kind} ${ticks.has(key) ? 'ticked' : ''}` }, h('span', { class: 'n' }, `${v.count}x`), h('span', { class: 'text' }, text),
       h('input', {
@@ -206,7 +206,7 @@ function sheetFor(m: MergedOrder, title: string): HTMLElement {
       const parts = details(l);
       return h('div', { class: 'line' }, parts.length
         ? [h('p', { class: 'kinds' }, headline(l)), l.variants.map((v, i) => row(v, 'part', parts[i]!.label))]
-        : row(l.variants[0]!, '', headline(l)));
+        : row(l.variants[0]!, '', h('b', {}, l.title), headline(l).slice(l.title.length)));
     }))),
     h('p', { class: 'all' }, summary(m)));
 }

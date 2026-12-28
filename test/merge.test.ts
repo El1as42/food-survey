@@ -27,6 +27,7 @@ Nr. 3 Döner:
 
 PIZZA
 1x Nr. 72 Pizza Salami, klein
+
 Nr. 72 Pizza Salami, groß:
    2x wie auf der Karte
    1x extra Champignons
@@ -72,6 +73,15 @@ describe('free text', () => {
 });
 
 describe('details', () => {
+  it('keeps a single dish apart from the kinds of the dish above it', () => {
+    const box = (meat: string): Item => item(6, { choices: { beilage_box: ['Pommes'], fleisch: [meat], sosse: [] } });
+    const items = [box('Kalb'), box('Geflügel'), item(7, { choices: { fleisch: ['Kalb'], sosse: ['Chili'] } }), item(170, { size: 'klein' }), item(170, { size: 'gross' })];
+    expect(orderText(mergeOrder(items)).split('\n\n').slice(0, 3)).toEqual([
+      'DÖNER\nNr. 6 Döner Box:\n   1x Geflügel, ohne Soße, mit Pommes\n   1x Kalb, ohne Soße, mit Pommes',
+      '1x Nr. 7 Super Döner, Kalb, Soße: Chili',
+      'FAST FOOD\n1x Nr. 170 Pommes, klein\n1x Nr. 170 Pommes, groß',
+    ]);
+  });
   it('puts a single variant on one line', () => {
     const text = orderText(mergeOrder([item(106, { size: 'gross', choices: { wunsch_belag: ['Mais', 'Ananas'] } })]));
     expect(text).toBe('PIZZA\n1x Nr. 106 Pizza Wunsch, groß, mit Ananas + Mais\n\n1 Teil, zusammen 11,00 €');
@@ -131,6 +141,8 @@ describe('random orders', () => {
         const below = (k: number): boolean => /^   \d+x /.test(rows[i + k] ?? '');
         if (/^\d+x Nr\. /.test(r)) expect(below(1)).toBe(false);
         else if (/^Nr\. /.test(r)) expect([r.endsWith(':'), below(1), below(2)]).toEqual([true, true, true]);
+        // The next dish never follows directly, or it would look like one more kind.
+        else if (below(0) && !below(1)) expect(rows[i + 1]).toBe('');
       });
     }
   });

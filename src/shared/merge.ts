@@ -127,15 +127,17 @@ export const details = (line: Line): { count: number; label: string }[] =>
 export const summary = (order: MergedOrder): string =>
   `${order.count} ${order.count === 1 ? 'Teil' : 'Teile'}, zusammen ${euro(order.total)}`;
 
-/** Plain text for WhatsApp. Indented with spaces, but nothing is lined up in columns. All its counts add up to the number of items. */
+/**
+ * Plain text for WhatsApp. Indented with spaces, but nothing is lined up in columns.
+ * All its counts add up to the number of items. A dish with several kinds has an
+ * empty line on both sides, so that the next dish doesn't look like one more kind.
+ */
 export function orderText(order: MergedOrder): string {
+  const several = (l: Line | undefined): boolean => !!l && l.variants.length > 1;
   const blocks = order.sections.map((s) =>
-    [
-      s.title.toLocaleUpperCase('de'),
-      ...s.lines.flatMap((l) => {
-        const parts = details(l);
-        return parts.length ? [headline(l), ...parts.map((v) => `   ${v.count}x ${v.label}`)] : [`${l.count}x ${headline(l)}`];
-      }),
-    ].join('\n'));
+    s.title.toLocaleUpperCase('de') + s.lines.map((l, i) => {
+      const gap = i > 0 && (several(l) || several(s.lines[i - 1])) ? '\n\n' : '\n';
+      return gap + (several(l) ? [headline(l), ...details(l).map((v) => `   ${v.count}x ${v.label}`)].join('\n') : `${l.count}x ${headline(l)}`);
+    }).join(''));
   return [...blocks, summary(order)].join('\n\n');
 }
