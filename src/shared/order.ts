@@ -1,4 +1,4 @@
-import { dishByNr, GROUPS, sizesOf, type Dish, type GroupId, type Size } from './menu.ts';
+import { dishByNr, GROUPS, sizesOf, valuesOf, type Dish, type GroupId, type Size } from './menu.ts';
 import { LIMITS, tooExpensive, tooManyItems } from './limits.ts';
 import { CONTRADICTS, wishesFor } from './wishes.ts';
 
@@ -68,7 +68,7 @@ export function checkItem(input: unknown): Checked<Item> {
   for (const id of groups) {
     const group = GROUPS[id], picked = given[id];
     if (picked !== undefined && !isStrings(picked)) return bad('Die Auswahl passt nicht zum Gericht.');
-    const allowed = group.choose === 'yes_no' ? [YES] : group.values ?? [];
+    const allowed = group.choose === 'yes_no' ? [YES] : valuesOf(dish, id);
     if (picked && (new Set(picked).size !== picked.length || picked.some((v) => !allowed.includes(v)))) return bad('Die Auswahl passt nicht zum Gericht.');
     const list = allowed.filter((v) => picked?.includes(v));
     switch (group.choose) {

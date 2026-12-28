@@ -284,17 +284,27 @@ try {
   say('categories, search and vegetarian filter');
 
   // ---- meat under a vegetarian name
-  await dish(p, 11);
+  await dish(p, 20);
   await sees(p, 'Achtung, hier ist Fleisch drin.');
   await take(p);
   assert(await p.locator('.sheet[open]').isVisible());
-  await look(p, 'eleven');
-  await button(p, 'Lieber Nr. 132 ohne Fleisch').click();
+  await look(p, 'meat-warning');
+  await button(p, 'Lieber Nr. 137 ohne Fleisch').click();
   await p.locator('.sheet h2', { hasText: 'vegetarisch' }).waitFor();
   assert(!(await p.locator('.warn').count()));
   await p.goBack();
   await closed(p);
-  say('11 warns about the meat, back button closes the sheet');
+  // 11 can be had both ways, and never without saying which
+  await dish(p, 11);
+  await take(p);
+  await sees(p, 'Welches Fleisch willst du?');
+  const before = await p.locator('.sheet .pic').getAttribute('src');
+  await opt(p, 'ohne Fleisch');
+  assert.notEqual(await p.locator('.sheet .pic').getAttribute('src'), before);
+  await look(p, 'eleven');
+  await p.goBack();
+  await closed(p);
+  say('20 warns about the meat, 11 goes without, back button closes the sheet');
 
   // ---- half finished selection survives a reload
   await dish(p, 3);

@@ -4,7 +4,7 @@ import { cleanCode } from '../shared/codes.ts';
 import { deadlineText } from '../shared/deadline.ts';
 import { LIMITS } from '../shared/limits.ts';
 import { describe } from '../shared/merge.ts';
-import { CATEGORIES, DISHES, dishByNr, GROUPS, MEAT_TWIN, SIZE_NAME, sizesOf, type Dish, type GroupId, type Size } from '../shared/menu.ts';
+import { CATEGORIES, DISHES, dishByNr, GROUPS, MEAT_OPTIONAL, MEAT_TWIN, SIZE_NAME, sizesOf, valuesOf, type Dish, type GroupId, type Size } from '../shared/menu.ts';
 import { euro } from '../shared/money.ts';
 import { basePrice, checkItem, NOTE_MAX, overLimit, priceOf, totalOf, YES, type Item } from '../shared/order.ts';
 import { START } from '../shared/texts.ts';
@@ -24,7 +24,7 @@ interface Pick {
   note: string;
   /** Position in the order when an item is being changed. */
   index: number | null;
-  /** Only for 11, 20 and 28: the guest knows that there is meat in it. */
+  /** Only for 20 and 28: the guest knows that there is meat in it. */
   meatOk: boolean;
 }
 
@@ -314,7 +314,8 @@ let cart: HTMLElement, bar: HTMLElement;
 const veggieTag = (d: Dish): Child =>
   d.vegetarian === 'marked' ? h('span', { class: 'tag green' }, 'vegetarisch')
     : d.vegetarian === 'by_ingredients' ? h('span', { class: 'tag' }, 'laut Zutaten ohne Fleisch')
-      : MEAT_TWIN[d.nr] ? h('span', { class: 'tag red' }, 'mit Fleisch') : null;
+      : MEAT_TWIN[d.nr] ? h('span', { class: 'tag red' }, 'mit Fleisch')
+        : MEAT_OPTIONAL.has(d.nr) ? h('span', { class: 'tag' }, 'mit oder ohne Fleisch') : null;
 
 /** Some names already list everything, then the ingredients would be there twice. */
 const ingredients = (d: Dish): string => (d.order_name.includes(d.description) ? '' : d.description);
@@ -535,6 +536,7 @@ function openDish(d: Dish): void {
 
 /** Things worth knowing about single dishes, from the notes in menu.json. */
 const NOTES: Record<number, string> = {
+  11: `Ohne Fleisch gibt es den auch als Nr. 132 für ${euro(basePrice(dishByNr(132)!, null))}.`,
   12: 'Auf der Karte steht hier keine Soße dabei.',
   21: 'Auf der Karte steht hier keine Soße dabei.',
   31: 'Auf der Karte steht hier keine Soße dabei.',
@@ -548,6 +550,7 @@ function openPick(p: Pick): void {
   const d = dishByNr(p.nr)!;
   const sizes = sizesOf(d);
   const twin = MEAT_TWIN[p.nr];
+  if (!twin) p.meatOk = true;
 
   const img = h('img', { class: 'pic', alt: '', width: 240, height: 200 });
   const error = h('p', { class: 'error', role: 'alert' });
@@ -607,7 +610,7 @@ function openPick(p: Pick): void {
     const g = GROUPS[id], chosen = p.choices[id];
     switch (g.choose) {
       case 'one':
-        return field(id, g.label, g.values!.map((v) => option('radio', id, v, v, !!chosen?.includes(v), () => { p.choices[id] = [v]; answered(id); })));
+        return field(id, g.label, valuesOf(d, id).map((v) => option('radio', id, v, v, !!chosen?.includes(v), () => { p.choices[id] = [v]; answered(id); })));
       case 'one_or_more_or_none': {
         const none: HTMLElement = option('checkbox', id, '', g.none_label!, !!chosen && chosen.length === 0, (on) => {
           for (const b of boxes) if (b.group === id && b.value) b.box.checked = false;

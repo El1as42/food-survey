@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { Rng } from '../src/art/core.ts';
 import { ALPHABET, cleanCode, newCode } from '../src/shared/codes.ts';
+import { mergeOrder, orderText } from '../src/shared/merge.ts';
 import { CATEGORIES, DISHES, dishByNr, GROUPS, MEAT_TWIN, sizesOf } from '../src/shared/menu.ts';
 import { checkItem, checkOrder, priceOf } from '../src/shared/order.ts';
 import { euro } from '../src/shared/money.ts';
@@ -112,6 +113,17 @@ describe('the menu', () => {
       expect(dishByNr(+meat)!.vegetarian).toBeNull();
       expect(dishByNr(veggie)!.vegetarian).toBe('marked');
     }
+  });
+  it('has the Halloumi Döner 11 without meat too, but nothing else', () => {
+    const meat = (nr: number, fleisch: string[]) => checkItem({ nr, choices: { fleisch, sosse: ['Kräuter'] } });
+    for (const f of ['Geflügel', 'Kalb', 'ohne Fleisch']) expect(meat(11, [f])).toMatchObject({ ok: true, value: { choices: { fleisch: [f] } } });
+    expect(meat(11, [])).toMatchObject({ ok: false, missing: 'fleisch' });
+    expect(meat(11, ['Kalb', 'ohne Fleisch']).ok).toBe(false);
+    const withMeat = DISHES.filter((d) => d.options?.includes('fleisch') && d.nr !== 11);
+    expect(withMeat.length).toBe(25);
+    for (const d of withMeat) expect(meat(d.nr, ['ohne Fleisch']).ok, String(d.nr)).toBe(false);
+    const r = meat(11, ['ohne Fleisch']);
+    expect(r.ok && orderText(mergeOrder([r.value]))).toBe('DÖNER\n1x Nr. 11 Halloumi Döner, ohne Fleisch, Kräuter\n\n1 Teil, zusammen 8,50 €');
   });
   it('offers wishes that make sense', () => {
     const w = (nr: number) => wishesFor(dishByNr(nr)!);

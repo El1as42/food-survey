@@ -1,4 +1,4 @@
-import { CATEGORIES, GROUPS, type Dish } from '../shared/menu.ts';
+import { CATEGORIES, valuesOf, type Dish } from '../shared/menu.ts';
 
 /** "Döner", "Doener" and "doner" all become "doner", "Brokkoli" becomes "brocoli". */
 const fold = (s: string): string =>
@@ -22,7 +22,7 @@ const ALSO: [RegExp, string][] = [
 
 export function haystack(dish: Dish): string {
   const category = CATEGORIES.find((c) => c.id === dish.category)!;
-  const meat = dish.options?.includes('fleisch') ? `Fleisch ${GROUPS.fleisch.values!.join(' ')}` : '';
+  const meat = dish.options?.includes('fleisch') ? `Fleisch ${valuesOf(dish, 'fleisch').join(' ')}` : '';
   const text = `${dish.order_name} ${dish.name ?? ''} ${dish.description} ${category.title} ${meat} ${dish.vegetarian ? 'vegetarisch' : ''}`;
   return fold(`${text} ${ALSO.filter(([re]) => re.test(text)).map(([, w]) => w).join(' ')}`);
 }

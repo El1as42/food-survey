@@ -1,5 +1,5 @@
 import { Rng } from '../src/art/core.ts';
-import { DISHES, GROUPS, sizesOf, type Dish } from '../src/shared/menu.ts';
+import { DISHES, GROUPS, sizesOf, valuesOf, type Dish } from '../src/shared/menu.ts';
 import { checkItem, YES, type Item } from '../src/shared/order.ts';
 import { CONTRADICTS, wishesFor } from '../src/shared/wishes.ts';
 
@@ -26,7 +26,7 @@ export function randomInput(rng: Rng, dish: Dish = rng.pick(DISHES)): Item {
   const choices: Item['choices'] = {};
   for (const id of shuffle(dish.options ?? [], rng)) {
     const g = GROUPS[id];
-    if (g.choose === 'one') choices[id] = [rng.pick(g.values!)];
+    if (g.choose === 'one') choices[id] = [rng.pick(valuesOf(dish, id))];
     else if (g.choose === 'yes_no') { if (rng.next() > 0.5) choices[id] = [YES]; }
     else if (g.choose === 'at_least_one') choices[id] = shuffle(g.values!, rng).slice(0, 1 + rng.int(g.max!));
     else if (g.choose === 'any') { const v = some(g.values!, 2, rng); if (v.length || rng.next() > 0.5) choices[id] = v; }

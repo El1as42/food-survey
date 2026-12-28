@@ -1,4 +1,4 @@
-import type { Dish } from '../shared/menu.ts';
+import { MEATLESS, type Dish } from '../shared/menu.ts';
 import { ingredientsOf, type Ingredient } from '../shared/ingredients.ts';
 import { C, open, Picture, Rng, stroke, type Point } from './core.ts';
 import { put, type Piece } from './pieces.ts';
@@ -38,7 +38,7 @@ export function drawDish(dish: Dish, look: Look = {}): Picture {
   const no = new Set<string>((look.wishes ?? []).map((w) => WITHOUT[w]).filter((p) => p !== undefined));
   const pieces = (order: Ingredient[]): Piece[] => order.filter((i) => has.has(i) && !no.has(i)) as Piece[];
 
-  const meat: Piece[] = !dish.options?.includes('fleisch') ? []
+  const meat: Piece[] = !dish.options?.includes('fleisch') || choice('fleisch')?.[0] === MEATLESS ? []
     : [choice('fleisch')?.[0] === 'Kalb' ? 'kalb' : choice('fleisch')?.[0] === 'Geflügel' ? 'gefluegel' : 'doenerfleisch'];
   const sauces: Sauce[] = (choice('sosse') as Sauce[] | undefined) ?? (/Soße/.test(dish.description) ? ['hell'] : []);
 

@@ -60,4 +60,12 @@ export const sizesOf = (d: Dish): Size[] => (d.prices ? SIZES.filter((s) => d.pr
  * These share their name with a vegetarian dish but come with meat. The value
  * is the number of the vegetarian one.
  */
-export const MEAT_TWIN: Record<number, number> = { 11: 132, 20: 137, 28: 141 };
+export const MEAT_TWIN: Record<number, number> = { 20: 137, 28: 141 };
+
+/** Dishes from the meat page that can be had without meat too. The card doesn't say so, the organiser does. */
+export const MEAT_OPTIONAL = new Set([11]);
+export const MEATLESS = 'ohne Fleisch';
+
+/** What can be picked in a group for this dish. */
+export const valuesOf = (dish: Dish, id: GroupId): string[] =>
+  [...(GROUPS[id].values ?? []), ...(id === 'fleisch' && MEAT_OPTIONAL.has(dish.nr) ? [MEATLESS] : [])];
