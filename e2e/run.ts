@@ -58,7 +58,7 @@ const phone = async (): Promise<BrowserContext> => {
 };
 const open = async (c: BrowserContext, path: string): Promise<Page> => {
   const p = await c.newPage();
-  p.on('pageerror', (e) => problems.push(`Script error: ${e.message}`));
+  p.on('pageerror', (e) => problems.push(`Script error: ${e.message} ${(e.stack ?? '').split('\n').slice(1, 4).join(' ')}`));
   // Playwright adds a style of its own while it takes a screenshot, which the page rightly refuses.
   p.on('console', (m) => { if (!shooting && /Content.Security|Refused/i.test(m.text())) problems.push(m.text()); });
   p.on('dialog', (d) => { problems.push(`Unexpected dialog: ${d.message()}`); void d.dismiss(); });
