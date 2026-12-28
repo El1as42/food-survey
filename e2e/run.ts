@@ -54,6 +54,7 @@ const phone = async (): Promise<BrowserContext> => {
     ...(engine === 'chromium' ? { permissions: ['clipboard-read', 'clipboard-write'] } : {}),
   });
   c.setDefaultTimeout(6000);
+  c.on('response', (r) => { if (r.status() >= 400 && !r.url().includes('/api/')) problems.push(`${r.status()} for ${r.url()}`); });
   c.on('request', (r) => { if (!r.url().startsWith(base) && !r.url().startsWith('data:')) problems.push(`Request to another server: ${r.url()}`); });
   return c;
 };
@@ -97,6 +98,24 @@ const closed = (p: Page): Promise<void> => p.locator('.sheet[open]').waitFor({ s
 const button = (p: Page, name: string) => p.getByRole('button', { name, exact: true });
 const begin = Date.now();
 const say = (text: string): void => console.log(`  ok  ${text} (${((Date.now() - begin) / 1000).toFixed(1)} s)`);
+
+/** Nobody may be left in front of "Moment noch". Runs next to everything else because it has to wait. */
+async function stuck(): Promise<void> {
+  const c = await phone();
+  c.setDefaultTimeout(12_000);
+  const silent = await c.newPage(), bare = await c.newPage();
+  await silent.route('**/api/me', () => {});
+  await bare.route('**/a/guest*', () => {});
+  await Promise.all([
+    silent.goto(base, { waitUntil: 'commit' }).then(() => sees(silent, 'Kein Netz. Versuch es gleich nochmal.')),
+    bare.goto(base, { waitUntil: 'commit' }).then(() => sees(bare, 'Lade die Seite am besten einmal neu.')),
+  ]);
+  await silent.unroute('**/api/me');
+  await button(silent, 'Nochmal').click();
+  await silent.locator('#name').waitFor();
+  await c.close();
+}
+const waiting = stuck().catch((e: Error) => { problems.push(`Stuck: ${e.message}`); });
 
 let orga: Page | undefined;
 let mayClose = false, didClose = false;
@@ -460,6 +479,8 @@ try {
   await p.reload();
   await sees(p, 'Den Code kenne ich nicht.');
   say('a new code replaces the old link');
+  await waiting;
+  say('nobody waits forever when something does not arrive');
 } catch (e) {
   problems.push(e instanceof Error ? e.message.split('\n').slice(0, 6).join('\n') : String(e));
   shooting = true;

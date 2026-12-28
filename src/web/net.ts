@@ -4,15 +4,20 @@ export type Answer<T> = { ok: true; data: T } | { ok: false; error: string; reas
 
 export async function ask<T>(method: string, path: string, body?: unknown): Promise<Answer<T>> {
   let res: Response;
+  // Looking something up must never hang. Saving may take its time, it could have worked already.
+  const patience = new AbortController();
+  const timer = method === 'GET' ? setTimeout(() => patience.abort(), 8000) : 0;
   try {
     res = await fetch(`/api/${path}`, {
-      method,
+      method, signal: patience.signal,
       ...(method === 'GET' ? {} : { headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body ?? {}) }),
     });
   } catch {
+    clearTimeout(timer);
     return { ok: false, error: 'Kein Netz. Versuch es gleich nochmal.', reason: 'offline' };
   }
   const data = (await res.json().catch(() => null)) as (T & ApiError) | null;
+  clearTimeout(timer);
   if (res.ok && data) return { ok: true, data };
   return { ok: false, error: data?.error ?? 'Da ist was schiefgegangen. Versuch es gleich nochmal.', reason: data?.reason, evening: data?.evening };
 }

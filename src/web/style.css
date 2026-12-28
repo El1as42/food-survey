@@ -43,6 +43,9 @@ small { font-size: 14px; font-weight: 400; color: var(--quiet); }
 
 .wrap { width: 100%; max-width: 1120px; margin: 0 auto; padding: 0 var(--edge); }
 .wait { padding: 30vh 0 0; text-align: center; color: var(--quiet); }
+/* Only turns up when the script has not arrived after five seconds. */
+.slow { max-width: 300px; margin: 14px auto 0; text-align: center; color: var(--quiet); visibility: hidden; animation: show 0s 5s forwards; }
+@keyframes show { to { visibility: visible; } }
 .quiet { color: var(--quiet); }
 .error { color: var(--red); font-weight: 500; }
 .error:empty { display: none; }
