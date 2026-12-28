@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { orderText, mergeOrder } from '../src/shared/merge.ts';
 import { DISHES, GROUPS } from '../src/shared/menu.ts';
-import { groupText, inviteText, whatsappLink } from '../src/shared/texts.ts';
+import { groupText, inviteText, START, whatsappLink } from '../src/shared/texts.ts';
 import { wishesFor } from '../src/shared/wishes.ts';
 import { clean, randomInput } from './random.ts';
 import { Rng } from '../src/art/core.ts';
@@ -29,7 +29,7 @@ describe('wording', () => {
     const all = Object.entries(sources).flatMap(([file, s]) => texts(s, file.endsWith('.html')).map((t) => `${file}: ${t}`));
     expect(all.length).toBeGreaterThan(80);
     // Class names such as "warn two" are allowed to be odd, sentences are not.
-    expect(all.filter((t) => FORBIDDEN.test(t.slice(t.indexOf(': ') + 2)))).toEqual([]);
+    expect(all.filter((t) => FORBIDDEN.test(t.slice(t.indexOf(': ') + 2).replace(START, '')))).toEqual([]);
   });
   it('keeps them out of the menu, the wishes and the copied order', () => {
     const shown = [...DISHES.flatMap((d) => [d.name, d.order_name, d.description, ...wishesFor(d)]), ...Object.values(GROUPS).flatMap((g) => [g.label, g.none_label, ...(g.values ?? [])])];

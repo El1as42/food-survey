@@ -7,6 +7,7 @@ import { describe } from '../shared/merge.ts';
 import { CATEGORIES, DISHES, dishByNr, GROUPS, MEAT_TWIN, SIZE_NAME, sizesOf, type Dish, type GroupId, type Size } from '../shared/menu.ts';
 import { euro } from '../shared/money.ts';
 import { basePrice, checkItem, NOTE_MAX, overLimit, priceOf, totalOf, YES, type Item } from '../shared/order.ts';
+import { START } from '../shared/texts.ts';
 import { CONTRADICTS, wishesFor } from '../shared/wishes.ts';
 import { h, icon, type Child } from './dom.ts';
 import { ask, cleanAddress, codeFromAddress } from './net.ts';
@@ -117,7 +118,7 @@ sheet.addEventListener('click', (e) => { if (e.target === sheet) closeSheet(); }
 /** The first page of the shared link, and the same again for the next name in this browser. */
 function showJoin(now?: Evening, another = false): void {
   if (sheet.open) closeSheet();
-  document.title = now?.title ?? 'Was willst du essen?';
+  document.title = now?.title ?? START;
   const input = h('input', { class: 'plain', id: 'name', name: 'name', autocomplete: another ? 'off' : 'given-name', autocapitalize: 'words', spellcheck: 'false', enterkeyhint: 'go', maxlength: 40, 'aria-describedby': 'name-error' });
   const message = h('p', { class: 'error', id: 'name-error', role: 'alert' });
   const button = h('button', { class: 'main', type: 'submit' }, 'Los');
@@ -125,7 +126,7 @@ function showJoin(now?: Evening, another = false): void {
   app.replaceChildren(h('main', { class: 'login' },
     h('img', { src: '/icon.svg', alt: '', width: 240, height: 200 }),
     now && h('p', { class: 'which' }, now.title),
-    h('h1', {}, shut ? (now.late ? 'Die Zeit ist um.' : 'Die Bestellung ist raus.') : another ? 'Für wen noch?' : 'Was willst du essen?'),
+    h('h1', {}, shut ? (now.late ? 'Die Zeit ist um.' : 'Die Bestellung ist raus.') : another ? 'Für wen noch?' : START),
     shut ? h('p', { class: 'quiet' }, now.late ? 'Schreib mir schnell, vielleicht geht noch was.' : 'Hier geht leider nichts mehr.')
       : [
         h('form', {
@@ -148,7 +149,7 @@ function showJoin(now?: Evening, another = false): void {
 /** For the personal link or its code, when somebody comes back on another phone. */
 function showLogin(error = '', code = ''): void {
   if (sheet.open) closeSheet();
-  document.title = 'Was willst du essen?';
+  document.title = START;
   const input = h('input', {
     id: 'code', name: 'code', autocomplete: 'off', autocapitalize: 'characters', spellcheck: 'false', enterkeyhint: 'go',
     maxlength: 20, value: code, 'aria-describedby': 'code-error',
@@ -156,7 +157,7 @@ function showLogin(error = '', code = ''): void {
   const message = h('p', { class: 'error', id: 'code-error', role: 'alert' }, error);
   app.replaceChildren(h('main', { class: 'login' },
     h('img', { src: '/icon.svg', alt: '', width: 240, height: 200 }),
-    h('h1', {}, 'Was willst du essen?'),
+    h('h1', {}, START),
     h('form', {
       onsubmit: async (e: Event) => {
         e.preventDefault();

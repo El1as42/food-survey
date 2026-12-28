@@ -13,6 +13,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { chromium, webkit, type BrowserContext, type Page } from 'playwright';
 import { deadlineText, fromInput, toInput } from '../src/shared/deadline.ts';
+import { START } from '../src/shared/texts.ts';
 
 const engine = process.argv[2] === 'webkit' ? 'webkit' : 'chromium';
 const live = process.argv[3]?.replace(/\/$/, '');
@@ -69,7 +70,7 @@ const open = async (c: BrowserContext, path: string): Promise<Page> => {
 /** No semicolons and no dashes in anything people see or hear. */
 const FORBIDDEN = /[;\u002d\u00ad\u2010-\u2015\u2212]/;
 function clean(text: string, where: string): void {
-  for (const line of text.split('\n')) if (FORBIDDEN.test(line)) problems.push(`Dash or semicolon (${where}): ${line}`);
+  for (const line of text.split('\n')) if (FORBIDDEN.test(line.replace(START, ''))) problems.push(`Dash or semicolon (${where}): ${line}`);
 }
 let step = 0, shooting = false;
 async function look(p: Page, name: string, full = false): Promise<void> {
@@ -167,6 +168,7 @@ try {
   let p = await open(pocket, '/');
   await p.locator('#name').waitFor();
   if (!live) await sees(p, `Bestellen geht bis ${until}.`);
+  await sees(p, START);
   await look(p, 'join');
   await button(p, 'Los').click();
   await sees(p, 'Schreib erst einen Namen rein.');

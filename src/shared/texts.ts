@@ -1,5 +1,8 @@
 import { deadlineText } from './deadline.ts';
 
+/** The first page, before anybody has typed a name. The dash is wanted here. */
+export const START = 'Arena-Döner Essensabstimmung';
+
 /** The message for the group chat. */
 export const groupText = (host: string, closesAt: number | null): string =>
   `Hi zusammen, sucht euch hier euer Essen aus:\n${host}${closesAt ? `\nBestellen geht bis ${deadlineText(closesAt)}.` : ''}`;
