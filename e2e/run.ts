@@ -113,6 +113,19 @@ async function stuck(): Promise<void> {
   await silent.unroute('**/api/me');
   await button(silent, 'Nochmal').click();
   await silent.locator('#name').waitFor();
+  // Right after a release: the page of another version, whose files are gone
+  const mixed = await c.newPage();
+  for (const path of ['/', '/orga']) {
+    await mixed.route(base + path, async (r) => { const res = await fetch(base + path); await r.fulfill({ contentType: 'text/html', body: (await res.text()).replace(/(\/a\/(?:guest|orga|style)\.)[0-9a-f]+/g, '$10123456789') }); });
+    await mixed.goto(base + path);
+    await mixed.locator(path === '/' ? '#name' : '#code').waitFor();
+    assert((await mixed.evaluate(() => getComputedStyle(document.body).fontFamily)).includes('Rubik'));
+  }
+  for (const [path, status] of [['/a/guest.0123456789.js', 200], ['/a/else.0123456789.js', 404], ['/a/guest.0123456789.css', 404], ['/nothing', 404]] as const) {
+    const res = await fetch(base + path);
+    assert.equal(res.status, status, path);
+    if (status === 200) assert.equal(res.headers.get('cache-control'), 'no-store');
+  }
   await c.close();
 }
 const waiting = stuck().catch((e: Error) => { problems.push(`Stuck: ${e.message}`); });

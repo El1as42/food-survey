@@ -273,9 +273,29 @@ async function api(req: Request, env: Env): Promise<Response> {
   return fail(404, 'Das gibt es hier nicht.');
 }
 
+/**
+ * For a while after a release, a browser can get the page of one version while
+ * the other one answers for its script, which has a different name there. The
+ * script it does have fits the page just as well.
+ */
+async function currentAsset(url: URL, env: Env): Promise<Response | null> {
+  const [, kind, type] = /^\/a\/(guest|orga|style)\.[0-9a-f]+\.(js|css)$/.exec(url.pathname) ?? [];
+  if (!kind) return null;
+  const page = await env.ASSETS.fetch(new URL(kind === 'orga' ? '/orga' : '/', url));
+  const name = new RegExp(`/a/${kind}\\.[0-9a-f]+\\.${type}`).exec(await page.text())?.[0];
+  if (!name || name === url.pathname) return null;
+  const file = await env.ASSETS.fetch(new URL(name, url));
+  if (!file.ok) return null;
+  const headers = new Headers(file.headers);
+  // Under the wrong name it must not be kept.
+  headers.set('Cache-Control', 'no-store');
+  return new Response(file.body, { headers });
+}
+
 export default {
   async fetch(req, env): Promise<Response> {
-    if (!new URL(req.url).pathname.startsWith('/api/')) return new Response('Diese Seite gibt es nicht.', { status: 404 });
+    const url = new URL(req.url);
+    if (!url.pathname.startsWith('/api/')) return (await currentAsset(url, env)) ?? new Response('Diese Seite gibt es nicht.', { status: 404 });
     try {
       if (!env.ORGA_SECRET || env.ORGA_SECRET.length < 20) throw new Error('ORGA_SECRET is missing or shorter than 20 characters');
       return await api(req, env);
