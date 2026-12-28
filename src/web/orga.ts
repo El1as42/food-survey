@@ -1,5 +1,5 @@
 import type { OrgaState, Person, Status } from '../shared/api.ts';
-import { details, headline, summary } from '../shared/merge.ts';
+import { describe, details, headline, mergeOrder, orderText, summary, titleOf, type MergedOrder } from '../shared/merge.ts';
 import { euro } from '../shared/money.ts';
 import { inviteText, whatsappLink } from '../shared/texts.ts';
 import { h, icon, type Child } from './dom.ts';
@@ -10,6 +10,7 @@ let state: OrgaState;
 let view: 'people' | 'order' | 'gets' = 'people';
 
 const names = (list: Person[]): string => list.map((p) => p.name).join(', ');
+const merged = (): MergedOrder => mergeOrder(state.people.flatMap((p) => p.items));
 const only = (status: Status): Person[] => state.people.filter((p) => p.status === status);
 
 // ------------------------------------------------------------------ dialog
@@ -153,11 +154,11 @@ function warnings(): Child {
 const printButton = (): HTMLElement => h('button', { class: 'small', type: 'button', onclick: () => print() }, 'Drucken');
 
 function orderView(): Child {
-  const m = state.merged;
+  const m = merged();
   if (!m.count) return [warnings(), h('p', { class: 'nothing' }, 'Noch hat niemand was bestellt.')];
   return [
     warnings(),
-    h('div', { class: 'row' }, copyButton('Text kopieren', () => state.text, 'small fill'), printButton()),
+    h('div', { class: 'row' }, copyButton('Text kopieren', () => orderText(m), 'small fill'), printButton()),
     h('div', { class: 'merged' },
       h('h1', { class: 'printtitle' }, 'Bestellung'),
       m.sections.map((s) => h('section', {}, h('h2', {}, s.title), s.lines.map((l) =>
@@ -176,8 +177,8 @@ function getsView(): Child {
     h('div', { class: 'row' }, printButton()),
     h('div', { class: 'merged' },
       h('h1', { class: 'printtitle' }, 'Wer bekommt was'),
-      h('ul', { class: 'gets people' }, eating.map((p) => h('li', {}, h('div', {}, h('b', {}, p.name), p.dishes.map((d) => h('p', {}, d))), h('span', { class: 'owes' }, euro(p.total))))),
-      h('p', { class: 'all' }, `Zusammen ${euro(state.merged.total)}`),
+      h('ul', { class: 'gets people' }, eating.map((p) => h('li', {}, h('div', {}, h('b', {}, p.name), p.items.map((i) => h('p', {}, [titleOf(i.nr, i.size), describe(i)].filter(Boolean).join(', ')))), h('span', { class: 'owes' }, euro(p.total))))),
+      h('p', { class: 'all' }, `Zusammen ${euro(merged().total)}`),
       none.length > 0 && h('p', { class: 'also' }, `Nicht dabei: ${names(none)}`),
       missing.length > 0 && !state.open && h('p', { class: 'also' }, `Nicht geantwortet: ${names(missing)}`)),
   ];

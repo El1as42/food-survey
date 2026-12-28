@@ -4,8 +4,8 @@
 //   npm run e2e -- webkit           the same with Safari's engine
 //   ORGA_SECRET=... npm run e2e -- chromium https://...   against the live site
 //
-// It only touches the people it adds and removes them at the end. Screenshots
-// are saved in e2e/out.
+// It only touches the people it adds and removes them at the end. It closes the
+// order only when nobody else is on the list. Screenshots are saved in e2e/out.
 import assert from 'node:assert/strict';
 import { spawn, spawnSync, type ChildProcess } from 'node:child_process';
 import { mkdirSync, mkdtempSync, rmSync } from 'node:fs';
@@ -95,6 +95,7 @@ const begin = Date.now();
 const say = (text: string): void => console.log(`  ok  ${text} (${((Date.now() - begin) / 1000).toFixed(1)} s)`);
 
 let orga: Page | undefined;
+let mayClose = false, didClose = false;
 const codes = new Map<string, string>();
 
 async function removeAll(p: Page): Promise<void> {
@@ -124,6 +125,8 @@ try {
   assert.equal(await orga.evaluate(() => location.hash), '', 'The secret has to leave the address bar');
   say('organiser logs in with the link');
   if (live) await removeAll(orga);
+  // With real guests on the list, the order stays open.
+  mayClose = (await orga.locator('.people > li').count()) === 0;
 
   await button(orga, 'Leute dazuschreiben').click();
   await orga.locator('textarea').fill(NAMES.join('\n'));
@@ -316,12 +319,13 @@ try {
   await orga.locator('.topline .link').click();
   await sees(orga, C);
   await look(orga, 'orga-close');
-  if (!live) {
+  if (mayClose) {
     await p.goto(`${base}/#${codes.get(A)}`);
     await p.reload();
     await button(p, 'Ändern').click();
     await p.locator('.bottom button').click();
     await button(orga, 'Trotzdem schließen').click();
+    didClose = true;
     await sees(orga, 'Bestellung ist zu');
     await button(p, 'Änderung abschicken').click();
     await sees(p, 'Die Bestellung ist raus.');
@@ -375,6 +379,12 @@ try {
       await orga.locator('.views').waitFor();
       await removeAll(orga);
       say('test people removed');
+      if (didClose) {
+        await orga.locator('.topline .link').click();
+        await orga.locator('.sheet .main').click();
+        await sees(orga, 'Bestellung ist offen');
+        say('ordering is open again');
+      }
     } catch (e) { problems.push(`Could not remove ${NAMES.join(', ')}: ${(e as Error).message.split('\n')[0]}`); }
   }
   await browser.close();
@@ -383,6 +393,6 @@ try {
 }
 
 if (problems.length) {
-  console.log(`\n${[...new Set(problems)].map((x) => `  !!  ${x}`).join('\n')}`);
+  console.log(`\n${[...new Set(problems)].map((x) => `  !!  ${x.replaceAll(secret, '***')}`).join('\n')}`);
   process.exitCode = 1;
 } else console.log(`All fine, ${step} screenshots in ${out}`);

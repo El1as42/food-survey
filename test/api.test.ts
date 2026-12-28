@@ -1,6 +1,7 @@
 import { env, exports } from 'cloudflare:workers';
 import { beforeEach, describe, expect, it } from 'vitest';
 import type { ApiError, GuestState, OrgaState } from '../src/shared/api.ts';
+import { mergeOrder, orderText } from '../src/shared/merge.ts';
 import { waitAfter } from '../src/worker/auth.ts';
 
 const HOST = 'https://essen.example';
@@ -40,6 +41,8 @@ beforeEach(async () => {
 });
 
 const state = async (): Promise<OrgaState> => (await orga.ask<OrgaState>('GET', 'orga/state')).data;
+/** What the organiser page makes of it. */
+const merged = (s: OrgaState) => mergeOrder(s.people.flatMap((p) => p.items));
 async function invite(name: string): Promise<{ phone: Phone; code: string; id: number }> {
   const { data } = await orga.ask<OrgaState>('POST', 'orga/people', { names: [name] });
   const { code, id } = data.people.find((p) => p.name === name)!;
@@ -151,7 +154,7 @@ describe('ordering', () => {
     await phone.ask('PUT', 'order', { eating: false });
     const s = await state();
     expect(s.people.map((p) => p.status)).toEqual(['none', 'missing']);
-    expect(s.merged.count).toBe(0);
+    expect(merged(s).count).toBe(0);
     await phone.ask('PUT', 'order', { items: [FRIES] });
     expect((await state()).people[0]!.status).toBe('order');
   });
@@ -178,7 +181,7 @@ describe('ordering', () => {
     await a.phone.ask('POST', 'login', { code: b.code });
     const r = await a.phone.ask('PUT', 'order', { id: a.id, items: [FRIES] });
     expect([r.status, r.data.reason]).toEqual([409, 'other']);
-    expect((await state()).merged.count).toBe(0);
+    expect(merged(await state()).count).toBe(0);
   });
   it('ends up with one complete order when two arrive at once', async () => {
     const { phone } = await invite('Anna');
@@ -204,7 +207,7 @@ describe('the organiser', () => {
     const { phone, id } = await invite('Anna');
     await phone.ask('PUT', 'order', { items: [FRIES] });
     const left = (await orga.ask<OrgaState>('DELETE', `orga/people/${id}`)).data;
-    expect([left.people.length, left.merged.count]).toEqual([0, 0]);
+    expect([left.people.length, merged(left).count]).toEqual([0, 0]);
     expect((await env.DB.prepare('SELECT count(*) AS n FROM orders').first<{ n: number }>())!.n).toBe(0);
     expect((await phone.ask('GET', 'me')).status).toBe(401);
   });
@@ -213,10 +216,10 @@ describe('the organiser', () => {
     await a.phone.ask('PUT', 'order', { items: [{ nr: 3, choices: { fleisch: ['Kalb'], sosse: ['Knoblauch', 'Kräuter'] }, note: '<b>fett</b>' }, FRIES] });
     await b.phone.ask('PUT', 'order', { items: [FRIES] });
     const s = await state();
-    expect(s.text).toBe('DÖNER\n1x Nr. 3 Döner, Kalb, Kräuter + Knoblauch, „<b>fett</b>“\n\nFAST FOOD\n2x Nr. 170 Pommes, klein\n\n3 Teile, zusammen 15,00 €');
-    expect(s.text).not.toMatch(/Anna|Ben/);
-    expect(s.people.map((p) => [p.name, p.total, p.dishes.length])).toEqual([['Anna', 1100, 2], ['Ben', 400, 1]]);
-    expect(s.people.reduce((n, p) => n + p.total, 0)).toBe(s.merged.total);
+    expect(orderText(merged(s))).toBe('DÖNER\n1x Nr. 3 Döner, Kalb, Kräuter + Knoblauch, „<b>fett</b>“\n\nFAST FOOD\n2x Nr. 170 Pommes, klein\n\n3 Teile, zusammen 15,00 €');
+    expect(orderText(merged(s))).not.toMatch(/Anna|Ben/);
+    expect(s.people.map((p) => [p.name, p.total, p.items.length])).toEqual([['Anna', 1100, 2], ['Ben', 400, 1]]);
+    expect(s.people.reduce((n, p) => n + p.total, 0)).toBe(merged(s).total);
   });
   it('sets title and deadline for the guests', async () => {
     const { phone } = await invite('Anna');
@@ -228,7 +231,7 @@ describe('the organiser', () => {
     const { id, phone } = await invite('Anna');
     await env.DB.prepare('INSERT INTO orders (person_id, eating, items) VALUES (?, 1, ?)').bind(id, JSON.stringify([{ nr: 999 }])).run();
     const s = await state();
-    expect([s.people[0]!.status, s.merged.count]).toEqual(['broken', 0]);
+    expect([s.people[0]!.status, merged(s).count]).toEqual(['broken', 0]);
     expect((await phone.ask('GET', 'me')).data.order).toBeNull();
   });
 });

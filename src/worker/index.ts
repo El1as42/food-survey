@@ -1,6 +1,5 @@
 import type { ApiError, GuestState, OrgaState, Person, Status } from '../shared/api.ts';
 import { newCode } from '../shared/codes.ts';
-import { describe, mergeOrder, orderText, titleOf } from '../shared/merge.ts';
 import { checkItem, checkOrder, tidy, totalOf, type Item } from '../shared/order.ts';
 import {
   countWrong, currentGuest, findByCode, guestCookie, isOrga, isOrgaSecret, mustWait, orgaCookie, type GuestRow,
@@ -90,19 +89,13 @@ async function orgaState(env: Env): Promise<OrgaState> {
     env.DB.prepare('SELECT p.id, p.name, p.code, o.eating, o.items FROM people p LEFT JOIN orders o ON o.person_id = p.id')
       .all<GuestRow & { eating: number | null; items: string | null }>(),
   ]);
-  const all: Item[] = [];
   const people = rows.results.map((r): Person => {
     const items = r.items === null ? [] : readItems(r.items);
     const status: Status = r.eating === null ? 'missing' : !items ? 'broken' : r.eating ? 'order' : 'none';
-    all.push(...(items ?? []));
-    return {
-      id: r.id, name: r.name, code: r.code, status, total: totalOf(items ?? []),
-      dishes: (items ?? []).map((i) => [titleOf(i.nr, i.size), describe(i)].filter(Boolean).join(', ')),
-    };
+    return { id: r.id, name: r.name, code: r.code, status, total: totalOf(items ?? []), items: items ?? [] };
   });
   people.sort((a, b) => a.name.localeCompare(b.name, 'de'));
-  const merged = mergeOrder(all);
-  return { title: s.title, deadline: s.deadline, open: s.open === 1, people, merged, text: orderText(merged) };
+  return { title: s.title, deadline: s.deadline, open: s.open === 1, people };
 }
 
 const NAME_MAX = 40;

@@ -92,14 +92,15 @@ export function checkItem(input: unknown): Checked<Item> {
     }
   }
 
-  const offered = wishesFor(dish);
   const tapped = input.wishes ?? [];
-  if (!isStrings(tapped) || tapped.some((w) => !offered.includes(w))) return bad('Den Wunsch gibt es bei dem Gericht nicht.');
   if (input.note !== undefined && typeof input.note !== 'string') return bad('Das kenne ich nicht.');
   let note = tidy((input.note as string | undefined) ?? '');
   if ([...note].length > NOTE_MAX) return bad('Der Text ist zu lang. Fass dich etwas kürzer.');
+  // Most dishes are ordered without any wish, then there is nothing to look up.
+  const offered = note || !isStrings(tapped) || tapped.length ? wishesFor(dish) : [];
+  if (!isStrings(tapped) || tapped.some((w) => !offered.includes(w))) return bad('Den Wunsch gibt es bei dem Gericht nicht.');
   // Somebody typed exactly what could have been tapped. That is the same wish.
-  const typed = offered.find((w) => noteKey(w) === noteKey(note));
+  const typed = note ? offered.find((w) => noteKey(w) === noteKey(note)) : undefined;
   if (typed) note = '';
   const wishes = offered.filter((w) => tapped.includes(w) || w === typed);
 

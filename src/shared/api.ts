@@ -1,5 +1,4 @@
 import type { Item } from './order.ts';
-import type { MergedOrder } from './merge.ts';
 
 /** What a guest gets to see. Only ever about themselves. */
 export interface GuestState {
@@ -20,7 +19,8 @@ export interface Person {
   name: string;
   code: string;
   status: Status;
-  dishes: string[];
+  /** Checked against the menu by the server. Empty when the status is not 'order'. */
+  items: Item[];
   total: number;
 }
 
@@ -28,9 +28,8 @@ export interface OrgaState {
   title: string;
   deadline: string;
   open: boolean;
+  /** The page merges the orders itself, see merge.ts. */
   people: Person[];
-  merged: MergedOrder;
-  text: string;
 }
 
 export interface ApiError {
