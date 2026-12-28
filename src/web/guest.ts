@@ -4,7 +4,7 @@ import { cleanCode } from '../shared/codes.ts';
 import { deadlineText } from '../shared/deadline.ts';
 import { LIMITS } from '../shared/limits.ts';
 import { describe } from '../shared/merge.ts';
-import { CATEGORIES, DISHES, dishByNr, GROUPS, MEAT_OPTIONAL, SIZE_NAME, sizesOf, valuesOf, type Dish, type GroupId, type Size } from '../shared/menu.ts';
+import { CATEGORIES, DISHES, dishByNr, GROUPS, MEAT_OPTIONAL, MEATLESS, SIZE_NAME, sizesOf, valuesOf, VEGGIE, VEGGIE_KINDS, WITH_MEAT, type Dish, type GroupId, type Size } from '../shared/menu.ts';
 import { euro } from '../shared/money.ts';
 import { basePrice, checkItem, NOTE_MAX, overLimit, priceOf, totalOf, YES, type Item } from '../shared/order.ts';
 import { START } from '../shared/texts.ts';
@@ -24,6 +24,8 @@ interface Pick {
   note: string;
   /** Position in the order when an item is being changed. */
   index: number | null;
+  /** The dish on the other side of the switch between meat and vegetarian, to come back to. */
+  other?: number;
 }
 
 interface Draft { rev: number; items: Item[]; pick: Pick | null; choosing: boolean }
@@ -312,7 +314,7 @@ let cart: HTMLElement, bar: HTMLElement;
 const veggieTag = (d: Dish): Child =>
   d.vegetarian === 'marked' ? h('span', { class: 'tag green' }, 'vegetarisch')
     : d.vegetarian === 'by_ingredients' ? h('span', { class: 'tag' }, 'laut Zutaten ohne Fleisch')
-      : MEAT_OPTIONAL[d.nr] ? h('span', { class: 'tag' }, 'mit oder ohne Fleisch') : null;
+      : MEAT_OPTIONAL.has(d.nr) ? h('span', { class: 'tag' }, 'mit oder ohne Fleisch') : null;
 
 /** Some names already list everything, then the ingredients would be there twice. */
 const ingredients = (d: Dish): string => (d.order_name.includes(d.description) ? '' : d.description);
@@ -545,7 +547,6 @@ function openPick(p: Pick): void {
   keep();
   const d = dishByNr(p.nr)!;
   const sizes = sizesOf(d);
-  const twin = dishByNr(MEAT_OPTIONAL[p.nr] ?? 0);
 
   const img = h('img', { class: 'pic', alt: '', width: 240, height: 200 });
   const error = h('p', { class: 'error', role: 'alert' });
@@ -605,7 +606,7 @@ function openPick(p: Pick): void {
     const g = GROUPS[id], chosen = p.choices[id];
     switch (g.choose) {
       case 'one':
-        return field(id, g.label, valuesOf(d, id).map((v) => option('radio', id, v, v, !!chosen?.includes(v), () => { p.choices[id] = [v]; answered(id); })));
+        return field(id, g.label, valuesOf(d, id).filter((v) => v !== MEATLESS || chosen?.includes(v)).map((v) => option('radio', id, v, v, !!chosen?.includes(v), () => { p.choices[id] = [v]; answered(id); })));
       case 'one_or_more_or_none': {
         const none: HTMLElement = option('checkbox', id, '', g.none_label!, !!chosen && chosen.length === 0, (on) => {
           for (const b of boxes) if (b.group === id && b.value) b.box.checked = false;
@@ -676,6 +677,32 @@ function openPick(p: Pick): void {
     ].filter((x): x is HTMLElement => !!x));
   }
 
+  /** Another dish in the same sheet. What was already said about sauces and wishes comes along. */
+  function hop(nr: number): void {
+    const to = dishByNr(nr)!, can = wishesFor(to), top = sheet.querySelector('.in')!.scrollTop;
+    openPick({
+      nr, size: null, choices: p.choices.sosse ? { sosse: [...p.choices.sosse] } : {}, wishes: p.wishes.filter((w) => can.includes(w)), note: p.note, index: p.index,
+      other: !!to.vegetarian === !!d.vegetarian ? p.other : d.nr,
+    });
+    const page = sheet.querySelector<HTMLElement>('.in')!;
+    page.scrollTop = top;
+    page.focus({ preventScroll: true });
+  }
+
+  /** Between the dish with meat and the vegetarian one, which are far apart on the card. */
+  function kinds(): Child {
+    const across = p.other ?? VEGGIE[d.nr] ?? WITH_MEAT[d.nr];
+    if (!across) return null;
+    const veggie = !!d.vegetarian;
+    const side = (label: string, on: boolean): HTMLElement => h('button', { type: 'button', 'aria-pressed': on ? 'true' : 'false', onclick: () => { if (!on) hop(across); } }, label);
+    const all = VEGGIE_KINDS.find((list) => list.some(([nr]) => nr === d.nr));
+    return [
+      h('div', { class: 'sides', role: 'group', 'aria-label': 'Mit Fleisch oder vegetarisch' }, side('mit Fleisch', !veggie), side('vegetarisch', veggie)),
+      all && h('fieldset', { class: 'kinds' }, h('legend', {}, 'Womit?'), h('div', { class: 'opts' }, all.map(([nr, label]) =>
+        h('label', { class: 'opt' }, h('input', { type: 'radio', name: 'kind', checked: nr === d.nr, onchange: () => hop(nr) }), h('span', {}, label, ' ', h('small', {}, euro(basePrice(dishByNr(nr)!, null)))))))),
+    ];
+  }
+
   drawOptions();
   update();
   openSheet([
@@ -683,8 +710,7 @@ function openPick(p: Pick): void {
     h('div', { class: 'body' },
       h('h2', {}, nrTag(d.nr), d.order_name),
       ingredients(d) && h('p', { class: 'what' }, ingredients(d)),
-      veggieTag(d),
-      twin && h('p', { class: 'heads' }, `Ohne Fleisch gibt es das auch als Nr. ${twin.nr} für ${euro(basePrice(twin, null))}.`),
+      kinds() ?? veggieTag(d),
       NOTES[d.nr] && h('p', { class: 'heads' }, NOTES[d.nr]),
       options),
     h('div', { class: 'foot' }, error, button),

@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { Rng } from '../src/art/core.ts';
 import { ALPHABET, cleanCode, newCode } from '../src/shared/codes.ts';
 import { mergeOrder, orderText } from '../src/shared/merge.ts';
-import { CATEGORIES, DISHES, dishByNr, GROUPS, MEAT_OPTIONAL, sizesOf } from '../src/shared/menu.ts';
+import { CATEGORIES, DISHES, dishByNr, GROUPS, MEAT_OPTIONAL, sizesOf, VEGGIE, VEGGIE_KINDS, WITH_MEAT } from '../src/shared/menu.ts';
 import { checkItem, checkOrder, priceOf } from '../src/shared/order.ts';
 import { euro } from '../src/shared/money.ts';
 import { wishesFor } from '../src/shared/wishes.ts';
@@ -106,13 +106,28 @@ describe('the menu', () => {
   it('has no dashes or semicolons', () => {
     expect(JSON.stringify(CATEGORIES.map((c) => [c.title, c.subtitle, c.sizes, c.items.map((d) => [d.name, d.order_name, d.description])]))).not.toMatch(/[;\u2010-\u2015\u2212-]/);
   });
-  it('knows the vegetarian dish of the same name, which costs less', () => {
-    expect(Object.keys(MEAT_OPTIONAL)).toEqual(['11', '20', '28']);
-    for (const [nr, veggie] of Object.entries(MEAT_OPTIONAL)) {
-      expect(dishByNr(+nr)!.name).toBe(dishByNr(veggie)!.name);
-      expect(dishByNr(+nr)!.vegetarian).toBeNull();
-      expect(dishByNr(veggie)!.vegetarian).toBe('marked');
-      expect(dishByNr(veggie)!.price!).toBeLessThan(dishByNr(+nr)!.price!);
+  it('leads from every dish with meat to a vegetarian one and back', () => {
+    const kind: Record<string, number[]> = { doener: [130, 131, 132, 133, 134], dueruem: [135, 136, 137, 138, 139], doenerteller: [140, 141, 142] };
+    const meat = DISHES.filter((d) => d.category in kind), veggie = DISHES.filter((d) => d.category === 'vegetarisch');
+    // The card has no vegetarian box and nothing vegetarian for "nur Fleisch".
+    expect(meat.filter((d) => !VEGGIE[d.nr]).map((d) => d.nr)).toEqual([6, 9, 12, 21, 31]);
+    expect(Object.keys(VEGGIE).length).toBe(meat.length - 5);
+    for (const d of meat) if (VEGGIE[d.nr]) expect(kind[d.category], String(d.nr)).toContain(VEGGIE[d.nr]);
+    expect(Object.keys(WITH_MEAT).map(Number)).toEqual(veggie.map((d) => d.nr));
+    for (const d of veggie) {
+      expect(d.vegetarian).toBe('marked');
+      expect(kind[dishByNr(WITH_MEAT[d.nr]!)!.category], String(d.nr)).toContain(d.nr);
+    }
+    expect(VEGGIE_KINDS.map((list) => list.map(([nr]) => nr))).toEqual(Object.values(kind));
+    // The switch carries no size along.
+    for (const d of [...meat, ...veggie]) expect(sizesOf(d)).toEqual([]);
+    // Same name on both sides of the card
+    for (const nr of MEAT_OPTIONAL) expect(dishByNr(VEGGIE[nr]!)!.name).toBe(dishByNr(nr)!.name);
+  });
+  it('names the kinds after what is in them', () => {
+    for (const [nr, label] of VEGGIE_KINDS.flat()) for (const word of label.split(/ \+ | oder /)) {
+      const d = dishByNr(nr)!;
+      expect(`${d.name} ${d.description}`.replace('Grillkäse', 'Halloumi'), String(nr)).toContain(word);
     }
   });
   it('has 11, 20 and 28 without meat too, but nothing else', () => {
@@ -122,7 +137,7 @@ describe('the menu', () => {
       expect(meat(nr, [])).toMatchObject({ ok: false, missing: 'fleisch' });
       expect(meat(nr, ['Kalb', 'ohne Fleisch']).ok).toBe(false);
     }
-    const withMeat = DISHES.filter((d) => d.options?.includes('fleisch') && !MEAT_OPTIONAL[d.nr]);
+    const withMeat = DISHES.filter((d) => d.options?.includes('fleisch') && !MEAT_OPTIONAL.has(d.nr));
     expect(withMeat.length).toBe(23);
     for (const d of withMeat) expect(meat(d.nr, ['ohne Fleisch']).ok, String(d.nr)).toBe(false);
     const all = [11, 20, 28].flatMap((nr) => { const r = meat(nr, ['ohne Fleisch']); return r.ok ? [r.value] : []; });

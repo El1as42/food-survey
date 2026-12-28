@@ -283,21 +283,42 @@ try {
   await p.locator('.toggle').click();
   say('categories, search and vegetarian filter');
 
-  // ---- with or without meat, and never without saying which
-  for (const [nr, veggie] of [[11, 'Nr. 132 für 7,00 €'], [20, 'Nr. 137 für 8,00 €'], [28, 'Nr. 141 für 9,50 €']] as const) {
-    await dish(p, nr);
-    await sees(p, `Ohne Fleisch gibt es das auch als ${veggie}.`);
-    await take(p);
-    await sees(p, 'Welches Fleisch willst du?');
-    const before = await p.locator('.sheet .pic').getAttribute('src');
-    await opt(p, 'ohne Fleisch');
-    assert.notEqual(await p.locator('.sheet .pic').getAttribute('src'), before);
-    await p.locator('.sheet .pic').scrollIntoViewIfNeeded();
-    await look(p, `meat-optional-${nr}`);
-    await p.goBack();
-    await closed(p);
-  }
-  say('11, 20 and 28 go without meat, back button closes the sheet');
+  // ---- from 3 to the vegetarian ones and back, without scrolling
+  const isOpen = (nr: number): Promise<void> => p.locator('.sheet[open] h2', { hasText: new RegExp(`^Nr\\. ${nr}\\D`) }).waitFor();
+  const ticked = (): Promise<string[]> => p.locator('.sheet .options .opt').filter({ has: p.locator('input:checked') }).allInnerTexts();
+  await dish(p, 4);
+  await opt(p, 'Kalb');
+  await opt(p, 'Kräuter');
+  await opt(p, 'ohne Zwiebeln');
+  await look(p, 'with-meat');
+  await button(p, 'vegetarisch').click();
+  await isOpen(130);
+  assert.deepEqual(await ticked(), ['Kräuter', 'ohne Zwiebeln']);
+  await opt(p, 'Falafel \\+ Halloumi');
+  await isOpen(133);
+  await opt(p, 'Falafel 6,50');
+  await isOpen(131);
+  await look(p, 'vegetarian-side');
+  await button(p, 'mit Fleisch').click();
+  await isOpen(4);
+  assert.deepEqual(await ticked(), ['Kräuter', 'ohne Zwiebeln']);
+  await button(p, 'vegetarisch').click();
+  await isOpen(131);
+  await p.goBack();
+  await closed(p);
+  await dish(p, 141);
+  await button(p, 'mit Fleisch').click();
+  await isOpen(28);
+  assert(!(await p.locator('.sheet .opt', { hasText: 'ohne Fleisch' }).count()));
+  await take(p);
+  await sees(p, 'Welches Fleisch willst du?');
+  await p.goBack();
+  await closed(p);
+  await dish(p, 6);
+  assert(!(await p.locator('.sides').count()));
+  await p.goBack();
+  await closed(p);
+  say('switches between meat and vegetarian, back button closes the sheet');
 
   // ---- half finished selection survives a reload
   await dish(p, 3);

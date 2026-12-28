@@ -188,6 +188,9 @@ small { font-size: 14px; font-weight: 400; color: var(--quiet); }
 .sheet .foot .main { display: flex; justify-content: space-between; align-items: center; }
 .sheet .foot b { font-weight: 600; }
 .heads { margin-top: 12px; padding: 10px 12px; border-radius: 10px; background: var(--yellow); }
+.sides { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; margin-top: 14px; padding: 4px; border-radius: 14px; background: var(--tile); }
+.sides button { min-height: 46px; padding: 8px; border-radius: 10px; font-weight: 500; }
+.sides [aria-pressed=true] { background: var(--yellow); box-shadow: inset 0 0 0 2px var(--brown); }
 fieldset { margin-top: 20px; }
 legend { padding: 0 0 8px; font-weight: 600; font-size: 17px; }
 fieldset .error { padding-bottom: 8px; }

@@ -57,13 +57,34 @@ export const SIZE_NAME: Record<Size, string> = { klein: 'klein', gross: 'groß' 
 export const sizesOf = (d: Dish): Size[] => (d.prices ? SIZES.filter((s) => d.prices![s] !== undefined) : []);
 
 /**
- * From the meat page, but to be had without meat too. The card doesn't say so,
- * the organiser does. The value is the vegetarian dish of the same name, which
- * costs less.
+ * The vegetarian dish that comes closest to one with meat, so nobody has to
+ * scroll from 3 to 130. The card has none for the box and for "nur Fleisch".
  */
-export const MEAT_OPTIONAL: Record<number, number> = { 11: 132, 20: 137, 28: 141 };
+export const VEGGIE: Record<number, number> = {
+  1: 130, 2: 130, 3: 130, 4: 130, 5: 130, 7: 130, 8: 130, 10: 134, 11: 132,
+  15: 135, 16: 135, 17: 135, 18: 135, 19: 139, 20: 137,
+  25: 140, 26: 140, 27: 140, 28: 141, 29: 140, 30: 142,
+};
+/** And the other way round. */
+export const WITH_MEAT: Record<number, number> = {
+  130: 3, 131: 3, 132: 11, 133: 11, 134: 10,
+  135: 15, 136: 15, 137: 20, 138: 20, 139: 19,
+  140: 25, 141: 28, 142: 30,
+};
+/** Vegetarian dishes that only differ in what goes in. */
+export const VEGGIE_KINDS: [nr: number, label: string][][] = [
+  [[130, 'Hirtenkäse'], [131, 'Falafel'], [132, 'Halloumi'], [133, 'Falafel + Halloumi'], [134, 'Gemüse']],
+  [[135, 'Hirtenkäse'], [136, 'Falafel'], [137, 'Halloumi'], [138, 'Falafel + Halloumi'], [139, 'Gemüse']],
+  [[140, 'Falafel'], [141, 'Halloumi'], [142, 'Gemüse oder Halloumi']],
+];
+
+/**
+ * These could be ordered as "ohne Fleisch" for a while. The page leads to the
+ * cheaper vegetarian dish instead, but what has been picked stays valid.
+ */
+export const MEAT_OPTIONAL = new Set([11, 20, 28]);
 export const MEATLESS = 'ohne Fleisch';
 
 /** What can be picked in a group for this dish. */
 export const valuesOf = (dish: Dish, id: GroupId): string[] =>
-  [...(GROUPS[id].values ?? []), ...(id === 'fleisch' && MEAT_OPTIONAL[dish.nr] ? [MEATLESS] : [])];
+  [...(GROUPS[id].values ?? []), ...(id === 'fleisch' && MEAT_OPTIONAL.has(dish.nr) ? [MEATLESS] : [])];
