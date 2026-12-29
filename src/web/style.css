@@ -314,6 +314,7 @@ fieldset .error { padding-bottom: 8px; }
   .top, .banner, .view > .row, .bar, .bottom { display: none !important; }
   .wrap, .view { max-width: none; padding: 0; }
   .printtitle { display: block; font-size: 20pt; }
+  html:not(.prices) :is(.owes, .owed) { display: none; }
   .merged .line, .gets li { break-inside: avoid; border-color: #999; }
   .merged h2 { break-after: avoid; border-color: #000; }
   .merged .part { border-color: #000; }

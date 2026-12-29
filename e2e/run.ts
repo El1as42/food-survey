@@ -576,6 +576,31 @@ try {
   await orga.locator('.views button').nth(2).click();
   await sees(orga, 'Wer bekommt was');
   await look(orga, 'orga-who', true);
+  // ---- on paper without prices, or with them and then the PDF says so in its name
+  const prices = (): Promise<number> => orga!.locator('.gets .owes:visible, .owed:visible').count();
+  const all = await prices();
+  assert(all >= 2, 'The page itself shows prices');
+  await orga.evaluate(() => { window.print = () => { document.body.dataset.pdf = document.title; }; });
+  const pdf = (): Promise<string> => orga!.evaluate(() => document.body.dataset.pdf!);
+  await button(orga, 'Drucken').click();
+  const usual = await pdf();
+  assert(usual.startsWith('Bestellung ') && !usual.includes('Preis'), usual);
+  await orga.emulateMedia({ media: 'print' });
+  assert.equal(await prices(), 0);
+  assert(!(await orga.locator('.merged').innerText()).includes('€'));
+  await look(orga, 'orga-who-print', true);
+  await orga.emulateMedia({ media: 'screen' });
+  await button(orga, 'Drucken mit Preisen').click();
+  assert.equal(await pdf(), `${usual} mit Preisen`);
+  await orga.emulateMedia({ media: 'print' });
+  assert.equal(await prices(), all);
+  await look(orga, 'orga-who-print-prices', true);
+  await orga.emulateMedia({ media: 'screen' });
+  await button(orga, 'Drucken').click();
+  assert.equal(await pdf(), usual);
+  await orga.emulateMedia({ media: 'print' });
+  assert.equal(await prices(), 0, 'The next print is without prices again');
+  await orga.emulateMedia({ media: 'screen' });
   say('merged order, print page and Wer bekommt was');
 
   // ---- new code

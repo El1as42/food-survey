@@ -154,6 +154,15 @@ function warnings(): Child {
 
 const printButton = (): HTMLElement => h('button', { class: 'small', type: 'button', onclick: () => print() }, 'Drucken');
 
+/** Paper shows no prices in "Wer bekommt was" unless asked for. The title of the page is what a saved PDF is called. */
+function pricesOnPaper(on: boolean): void {
+  document.documentElement.classList.toggle('prices', on);
+  document.title = `Bestellung ${state.title}${on ? ' mit Preisen' : ''}`;
+}
+const pricesAreOn = (): boolean => document.documentElement.classList.contains('prices');
+// Back to normal with the next touch and not with "afterprint", which phones may send while they still draw the preview.
+for (const type of ['pointerdown', 'keydown']) window.addEventListener(type, () => { if (pricesAreOn()) pricesOnPaper(false); }, true);
+
 function orderView(): Child {
   const flip = (label: string): HTMLElement => h('button', { class: 'small', type: 'button', onclick: () => { example = !example; render(); scrollTo(0, 0); } }, label);
   if (example) {
@@ -216,18 +225,18 @@ function getsView(): Child {
   if (!eating.length) return [warnings(), h('p', { class: 'nothing' }, 'Noch hat niemand was bestellt.')];
   return [
     warnings(),
-    h('div', { class: 'row' }, printButton()),
+    h('div', { class: 'row' }, printButton(), h('button', { class: 'small', type: 'button', onclick: () => { pricesOnPaper(true); print(); } }, 'Drucken mit Preisen')),
     h('div', { class: 'merged' },
       h('h1', { class: 'printtitle' }, 'Wer bekommt was'),
       h('ul', { class: 'gets people' }, eating.map((p) => h('li', {}, h('div', {}, h('b', {}, p.name), p.items.map((i) => h('p', {}, [titleOf(i.nr, i.size), describe(i)].filter(Boolean).join(', ')))), h('span', { class: 'owes' }, euro(p.total))))),
-      h('p', { class: 'all' }, `Zusammen ${euro(merged().total)}`),
+      h('p', { class: 'all owed' }, `Zusammen ${euro(merged().total)}`),
       none.length > 0 && h('p', { class: 'also' }, `Nicht dabei: ${names(none)}`),
       missing.length > 0 && !state.open && h('p', { class: 'also' }, `Nicht geantwortet: ${names(missing)}`)),
   ];
 }
 
 function render(): void {
-  document.title = `Bestellung ${state.title}`;
+  pricesOnPaper(pricesAreOn());
   const tab = (id: typeof view, label: string): HTMLElement =>
     h('button', { type: 'button', class: view === id && 'on', 'aria-current': view === id && 'page', onclick: () => { view = id; example = false; render(); scrollTo(0, 0); } }, label);
   const count = (n: number, label: string): HTMLElement => h('li', {}, h('b', {}, n), label);
